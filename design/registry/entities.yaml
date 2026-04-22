@@ -37,7 +37,55 @@
 #   Each entry: name, status, source, referenced_by[], attributes{}, added, revised
 
 version: 1
-last_updated: ""
+last_updated: "2026-04-21"
+
+# ─── ENTITIES ────────────────────────────────────────────────────────────────
+
+entities: []
+
+# ─── ITEMS ───────────────────────────────────────────────────────────────────
+
+items: []
+
+# ─── FORMULAS ────────────────────────────────────────────────────────────────
+
+formulas: []
+
+# ─── CONSTANTS ───────────────────────────────────────────────────────────────
+
+constants:
+  - name: GRID_WIDTH
+    status: active
+    source: design/gdd/board-state-management.md
+    referenced_by:
+      - design/gdd/board-state-management.md
+      - design/gdd/block-placement-elimination.md
+    value: 8
+    unit: cells
+    added: 2026-04-21
+    revised: ""
+
+  - name: GRID_HEIGHT
+    status: active
+    source: design/gdd/board-state-management.md
+    referenced_by:
+      - design/gdd/board-state-management.md
+      - design/gdd/block-placement-elimination.md
+    value: 8
+    unit: cells
+    added: 2026-04-21
+    revised: ""
+
+  - name: CellColor
+    status: active
+    source: design/gdd/board-state-management.md
+    referenced_by:
+      - design/gdd/board-state-management.md
+      - design/gdd/block-placement-elimination.md
+    value: "enum { NONE=0, BLUE=1, RED=2, GOLD=3 }"
+    unit: enum
+    added: 2026-04-21
+    revised: ""
 
 # ─── ENTITIES ────────────────────────────────────────────────────────────────
 # Named game-world objects: enemies, NPCs, characters, factions, bosses.

@@ -2,7 +2,7 @@
 
 > **Status**: Draft
 > **Created**: 2026-04-20
-> **Last Updated**: 2026-04-20
+> **Last Updated**: 2026-04-21
 > **Source Concept**: design/gdd/game-concept.md
 
 ---
@@ -17,12 +17,12 @@
 
 | # | 系统名称 | 类别 | 优先级 | 状态 | 设计文档 | 依赖 |
 |---|---------|------|--------|------|---------|------|
-| 1 | 棋盘状态管理 | Core | MVP | Not Started | — | 无 |
+| 1 | 棋盘状态管理 | Core | MVP | **Approved** | design/gdd/board-state-management.md | 无 |
 | 2 | 方块形状库 | Core | MVP | Not Started | — | 无 |
 | 3 | 颜色/资源类型定义 | Core | MVP | Not Started | — | 无 |
 | 4 | 关卡配置数据 | Core | MVP | Not Started | — | 无 |
 | 5 | 输入处理系统 | Core | MVP | Not Started | — | 无 |
-| 6 | 方块放置与消除 | Gameplay | MVP | In Review | design/gdd/block-placement-elimination.md | 棋盘状态管理, 方块形状库, 输入处理系统 |
+| 6 | 方块放置与消除 | Gameplay | MVP | Needs Revision | design/gdd/block-placement-elimination.md | 棋盘状态管理, 方块形状库, 输入处理系统 |
 | 7 | 方块候选区 | Gameplay | MVP | Not Started | — | 方块形状库 |
 | 8 | 棋盘满/软失败 | Gameplay | MVP | Not Started | — | 棋盘状态管理 |
 | 9 | 颜色资源生成 | Gameplay | MVP | Not Started | — | 颜色/资源类型定义, 方块放置与消除 |
@@ -179,10 +179,10 @@
 | 指标 | 数量 |
 |------|------|
 | 已识别系统总数 | 27 |
-| 已启动设计文档 | 1 |
-| 已审阅设计文档 | 0 |
-| 已批准设计文档 | 0 |
-| MVP 系统已设计 | 0 / 20 |
+| 已启动设计文档 | 2 |
+| 已审阅设计文档 | 2 |
+| 已批准设计文档 | 1 |
+| MVP 系统已设计 | 2 / 20 |
 | Vertical Slice 系统已设计 | 0 / 5 |
 | Alpha 系统已设计 | 0 / 2 |
 

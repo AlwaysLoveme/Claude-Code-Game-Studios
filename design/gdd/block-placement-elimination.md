@@ -1,8 +1,8 @@
 # 方块放置与消除 (Block Placement & Elimination)
 
-> **Status**: Draft — Pending /design-review
+> **Status**: Approved
 > **Author**: User + Claude Agents
-> **Last Updated**: 2026-04-21
+> **Last Updated**: 2026-04-21 (Approved after 3 review cycles, 10 blockers resolved)
 > **Implements Pillar**: 心流至上（Pillar 1）/ 每次落子都是决策（Pillar 3）
 > **Systems Index**: #6 — MVP | Core Layer
 > **File**: design/gdd/block-placement-elimination.md
@@ -63,8 +63,10 @@
 - R2.2 初始及刷新时，从形状库随机抽取 3 个 Polyomino 分别填入 Slot 0-2（允许重复）
 - R2.3 每个 Slot 放置后变为 Empty；无法将形状放回 Slot
 - R2.4 **刷新触发**：当且仅当 3 个 Slot 全为 Empty 时，立即生成新一组 3 个形状
+- R2.5 **颜色分配（Provisional）**：生成新形状时，每个 Polyomino 的颜色从 {BLUE, RED, GOLD} 等概率独立随机选取（各 1/3）；NONE 不作为候选区生成颜色。此策略为 Provisional——颜色/资源类型定义 GDD 与方块形状库 GDD 完成后，关卡级颜色权重配置将在此处替换等概率随机
 
 **R3 放置规则**
+- R3.0 **拖拽锚点（Anchor Cell）**：玩家初次触碰 Slot 内形状时，触碰点所在的 Polyomino 格（或最近的格）记为锚点格（anchor cell）；拖拽过程中，`screen_to_grid(finger_pos)` 所得坐标即为锚点格在棋盘上的映射位置，形状其余格以锚点格为基准按固定偏移渲染；若 `screen_to_grid` 返回 `(-1,-1)`（越界），锚点格保持上一帧的有效坐标不变。**坐标系说明**：`screen_to_grid` 直接将手指屏幕坐标映射到棋盘格，与候选区的 1.3× 放大显示尺寸无关——手指在哪、锚点格就在棋盘的哪一格，不做缩放补偿
 - R3.1 玩家拖拽非 Empty Slot 中的形状到棋盘目标位置
 - R3.2 **合法放置**：Polyomino 每格均在边界内 且 对应 Cell.occupied=false
 - R3.3 **非法放置**：任意格越界或 occupied=true → 形状原路返回 Slot，不执行
@@ -149,10 +151,15 @@ ore_yield   = |{c ∈ cleared_cells | c.color = GOLD}|
 变量定义：
 - `cleared_cells`：本次消除结算的格集合（行列交叉格已去重，见 R4.4）
 - `|…|`：集合基数（元素数量）
+- color=NONE 的格不产出任何资源（三项 yield 均计 0）
 
 取值范围：
-- 单行消除：8 格；单列消除：8 格；行列同时：最多 8+8-N_cross 格
-- 典型单次：8-16 格；理论最大：64 格（全盘消除，极罕见）
+- 单行消除（r=1, c=0）：1×8 = 8 格
+- 单列消除（r=0, c=1）：1×8 = 8 格
+- r 行 + c 列同时消除：r×8 + c×8 - r×c 格
+  - 典型（r=1, c=1）：8+8-1 = 15 格
+  - 极端（r=8, c=8）：64+64-64 = 64 格（全盘清除，见 EC2）
+- 理论最大：64 格（全盘消除，极罕见）
 
 **F2 连消数**（传递给下游系统）
 ```
@@ -166,9 +173,15 @@ combo_count = |ClearRows| + |ClearCols|
 
 **F3 软失败检测复杂度**（工程参考）
 ```
-T_check = S × W × H ≤ 3 × 8 × 8 = 192 次格检查
+T_check = S × W × H × N_cells ≤ 3 × 8 × 8 × 5 = 960 次格读取
 ```
-每次触发 ≤192 次格读取，无性能风险。
+变量定义：
+- `S`：非 Empty Slot 数量（1–3）
+- `W × H`：棋盘尺寸（8×8 = 64 个 anchor 坐标）
+- `N_cells`：每个 Polyomino 的格数（最大形状 5 格）
+- 每个 anchor 坐标需对形状所有格做边界 + occupied 检查，故乘以 N_cells
+
+每次触发 ≤960 次格读取（GDScript 哈希读取约 0.1ms），无性能风险。
 
 **F4 棋盘填满率**（调优监控指标）
 ```
@@ -204,7 +217,7 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 
 **EC5 手指滑出屏幕边界**
 场景：DRAGGING 状态中手指滑出屏幕边缘，系统未收到 drag_end。
-处理：监听 drag_move position 越出屏幕安全区（±20px 边缘）时主动触发取消。形状返回 Slot，回到 IDLE。
+处理：监听 drag_move position 是否超出 `DisplayServer.get_display_safe_area()` 返回的安全矩形（Rect2i）；超出即主动触发取消——形状返回 Slot，回到 IDLE。使用平台安全区 API 而非硬编码像素值，以正确处理刘海、Home 条及各设备分辨率差异。`CANCEL_EDGE_MARGIN` 调节旋钮用于在安全区边界外追加额外容差（默认 20dp）。
 
 **EC6 候选区刷新与软失败时序**
 场景：放置第 3 个 Slot 后消除完成，刷新生成新形状，新形状无合法落点。
@@ -262,7 +275,7 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 | `DRAG_GHOST_VALID_ALPHA` | 0.9 | 0.7–1.0 | 合法落点时形状预览透明度 |
 | `DRAG_GHOST_INVALID_ALPHA` | 0.35 | 0.2–0.5 | 非法落点时形状预览透明度 |
 | `CANCEL_EDGE_MARGIN` | 20px | 10–40px | 手指滑出屏幕边缘触发取消的阈值（见 EC5）|
-| `SOFT_FAIL_CHECK_DELAY` | 0s（即时）| 0–0.1s | 软失败检测在结算后延迟多久执行（预留动画缓冲）|
+| `SOFT_FAIL_CHECK_DELAY` | 0.30s | CLEARING_ANIM_DURATION + 0.05s 为下界 | 软失败检测在消除结算后延迟执行的时长；必须 ≥ CLEARING_ANIM_DURATION（0.25s）+ 0.05s 缓冲，确保消除动画完整播放后再判定 GAME_OVER；低于此值会导致 GAME_OVER 在消除动画进行中弹出 |
 
 ---
 
@@ -310,6 +323,7 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 | AC10 | 放置触发全棋盘消除（64 格）| 棋盘清空，候选区刷新，无崩溃 | P2 |
 | AC11 | 在 iPhone SE（375px）上放置形状 | 棋盘格和候选区均可正常触控，无误触 | P1 |
 | AC12 | 60fps 下连续放置 50 次（含消除）| 无掉帧（≤16.6ms/frame），软失败检测无卡顿 | P1 |
+| AC13 | 消除包含 color=NONE 格的行/列 | `elimination_occurred` 信号的 `cleared_cells` 数组中，color=NONE 的格其 color 字段值为 NONE；下游颜色资源生成系统对这些格的燃料/齿轮/矿石 yield 计算结果均为 0；可通过 GUT 注入 mock 信号验证 | P1 |
 
 ---
 

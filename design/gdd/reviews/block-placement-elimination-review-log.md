@@ -1,5 +1,34 @@
 # Review Log: 方块放置与消除
 
+## Review — 2026-04-21 — Verdict: APPROVED
+**第三次评审（lean re-review）**
+
+**Scope signal:** L
+**Specialists:** 无（lean 模式，单会话分析）
+**Blocking items:** 0 | Recommended: 5
+**Prior verdict resolved:** 是 — 第二次评审 5 项 BLOCKING 全部解决
+
+**Summary:** 全部 10 项阻断（两轮评审累计）均已正确写入文件。SOFT_FAIL_CHECK_DELAY=0.30s 数值正确；F1 多行多列公式 `r×W+c×H−r×c` 无负数；F3 补充 N_cells 系数至 960；R3.0 坐标系语义明确；AC13 字段引用修正。GDD 具备实现级精度，8/8 节完整，所有接口契约以 Provisional 明确标注。可交付程序员实现。
+
+---
+
+## Review — 2026-04-21 — Verdict: NEEDS REVISION
+**第二次评审（re-review）**
+
+**Scope signal:** L  
+**Specialists:** game-designer, systems-designer, ux-designer, gameplay-programmer, qa-lead, creative-director  
+**Blocking items:** 5 | **Recommended:** 6  
+**Prior verdict resolved:** 部分 — 原 5 项阻断中 2 项未彻底解决（阻断 3 数值错误、阻断 5 AC13 字段引用错误），另新暴露 3 项（F1 负数公式、F3 系数错误、R3.0 坐标系语义）
+
+**Summary:** GDD 整体方向正确，Pillar 对齐清晰，8/8 节完整。本次 5 个阻断均为精确可修项：SOFT_FAIL_CHECK_DELAY 从 0.05s 改为 0.30s（原阻断 3 未解决）；F1 取值范围公式多行多列时产生负数（新发现）；F3 公式漏乘 N_cells 系数（新发现）；R3.0 坐标系跳变语义缺失（原阻断 1 未完全解决）；AC13 引用不存在的字段 yield（原阻断 5 未完全解决）。Advisory 层面：颜色随机与 Pillar 3 的设计张力、情绪弧线为 Emergent Target 非设计保证、多条 AC 可测性待提升。CD 裁定修复 5 项后可进入 APPROVED。
+
+**Blocking items:**
+1. SOFT_FAIL_CHECK_DELAY 改为 0.30s（≥ CLEARING_ANIM_DURATION + 0.05s）
+2. F1 取值范围 `8+8-N_cross` 改为 `r×W + c×H - r×c`（多行多列时原公式得负数）
+3. F3 公式补充 N_cells 系数：实际 ≤960 次而非 192
+4. R3.0 补充坐标系转换语义（与候选区 1.3× 放大无关，直接 screen_to_grid 映射）
+5. AC13 去除对不存在字段 yield 的引用，改为 cleared_cells color 字段 + 下游 mock 验证
+
 ## Review — 2026-04-21 — Verdict: NEEDS REVISION
 
 **Scope signal:** L  
