@@ -30,7 +30,7 @@
 #   Superseded entries:     Grep pattern="status: superseded"
 
 version: 1
-last_updated: ""
+last_updated: "2026-04-22"
 
 # ─── STATE OWNERSHIP ─────────────────────────────────────────────────────────
 # Who is the authoritative owner of each piece of shared game state.
@@ -43,7 +43,26 @@ last_updated: ""
 # interface: how other systems access this state (read-only property, method call,
 #   signal, shared resource, etc.) — this is the contract other ADRs depend on.
 
-state_ownership: []
+state_ownership:
+  - state: placement_state
+    status: active
+    owner_system: block-placement-controller
+    adr: docs/architecture/adr-0005-non-blocking-animation.md
+    interface: "BlockPlacementController.state: PlacementState（外部只读属性，var state: PlacementState: get: return _state）"
+    write_access: block-placement-controller-only  # 唯一写入方：_change_state()
+    referenced_by:
+      - docs/architecture/adr-0005-non-blocking-animation.md
+    added: 2026-04-22
+    revised: ""
+    status: active
+    owner_system: board-state-management
+    adr: docs/architecture/adr-0001-boardstate-as-resource.md
+    interface: "BoardState Resource — get_cell/set_cell/clear_cells/get_occupied_count/clone() — 通过 GameScene._ready() 注入"
+    write_access: block-placement-controller-only  # MVP 阶段唯一写入方
+    referenced_by:
+      - docs/architecture/adr-0001-boardstate-as-resource.md
+    added: 2026-04-22
+    revised: ""
 
 # Example:
 #
@@ -71,7 +90,19 @@ state_ownership: []
 #
 # pattern options: signal | direct_call | event_bus | shared_resource | rpc | none
 
-interfaces: []
+interfaces:
+  - contract: inter_system_communication
+    status: active
+    pattern: signal
+    producer: all-gameplay-systems
+    consumers: all-gameplay-systems
+    adr: docs/architecture/adr-0002-signal-orchestration.md
+    signal_signature: "各系统独立定义类型化信号；GameScene._wire_signals() 统一连线"
+    notes: "处理函数约定命名：on_[signal_name]。禁止字符串信号连接。禁止系统间直接方法调用（生产方不持有消费方引用）。"
+    referenced_by:
+      - docs/architecture/adr-0002-signal-orchestration.md
+    added: 2026-04-22
+    revised: ""
 
 # Example:
 #
@@ -131,11 +162,85 @@ performance_budgets: []
 # Register an API decision when the choice is non-obvious and other ADRs might
 # make a different choice for the same purpose without knowing this was decided.
 
-api_decisions: []
+api_decisions:
+  - purpose: shared_game_data_structure
+    status: active
+    api: "class_name BoardState extends Resource + GameScene dependency injection"
+    not: "Autoload Singleton; get_node() path lookup; Dictionary"
+    adr: docs/architecture/adr-0001-boardstate-as-resource.md
+    reason: "Resource 轻量可测试；依赖注入无全局状态污染；禁止 Autoload 保证单元测试隔离"
+    referenced_by:
+      - docs/architecture/adr-0001-boardstate-as-resource.md
+    added: 2026-04-22
+    revised: ""
 
-# Example:
-#
-# api_decisions:
+  - purpose: rendering_backend
+    status: active
+    api: "Compatibility (OpenGL 3.3 / GLES3) — Project Settings → Rendering → Renderer: gl_compatibility"
+    not: "Forward+; Mobile 后端（除非 Compatibility 无法满足视觉需求）"
+    adr: docs/architecture/adr-0003-rendering-backend.md
+    reason: "最广泛移动设备兼容性；256MB 内存目标；2D 益智游戏不需要高端渲染特性"
+    referenced_by:
+      - docs/architecture/adr-0003-rendering-backend.md
+    added: 2026-04-22
+    revised: ""
+
+  - purpose: glow_effect_2d
+    status: active
+    api: "CanvasItem shader（additive blending）"
+    not: "WorldEnvironment glow（Compatibility 渲染器下效果受限）"
+    adr: docs/architecture/adr-0003-rendering-backend.md
+    reason: "Compatibility 渲染后端的 WorldEnvironment glow 受限；CanvasItem shader 更可控且兼容性好"
+    referenced_by:
+      - docs/architecture/adr-0003-rendering-backend.md
+    added: 2026-04-22
+    revised: ""
+
+  - purpose: touch_input_handling
+    status: active
+    api: "InputHandler Node2D — InputEventScreenTouch / InputEventScreenDrag → 语义化信号（touch_drag_start/move/end）"
+    not: "Godot Input Actions（不适合连续坐标流）；在 BlockPlacementController 内直接处理 _input()；grab_focus()（Dual-focus 4.6 限制）"
+    adr: docs/architecture/adr-0004-touch-input-architecture.md
+    reason: "职责分离：坐标转换与游戏逻辑解耦；screen_to_grid 可独立单元测试；GAME_OVER 冻结由 Controller 负责"
+    referenced_by:
+      - docs/architecture/adr-0004-touch-input-architecture.md
+    added: 2026-04-22
+    revised: ""
+
+  - purpose: shape_pool_storage
+    status: active
+    api: "Array[PackedVector2Array]（_shape_pool var，在 _ready() 中初始化）"
+    not: "const Array（GDScript 不支持 const 嵌套泛型类型标注）；Array[Array[Vector2i]]（嵌套泛型不可用）"
+    adr: docs/architecture/adr-0006-shape-library-color-weight.md
+    reason: "PackedVector2Array 是 GDScript 4.x 中存储 Vector2 序列的类型安全方式；var 而非 const 允许在 _ready() 中初始化"
+    referenced_by:
+      - docs/architecture/adr-0006-shape-library-color-weight.md
+    added: 2026-04-22
+    revised: ""
+
+  - purpose: color_weight_randomization
+    status: active
+    api: "Dictionary（无类型，int key = CellColor 枚举值）+ RandomNumberGenerator（可设 seed）"
+    not: "Dictionary[CellState.CellColor, float]（typed Dictionary — enum key 在 .tres 反序列化后类型降级为 int）；GDScript randi() 全局函数（无法设置种子，不可测试）"
+    adr: docs/architecture/adr-0006-shape-library-color-weight.md
+    reason: "typed Dictionary enum key 在 .tres 反序列化后类型丢失；RandomNumberGenerator 支持 set_rng_seed() 确保 GUT 测试确定性"
+    referenced_by:
+      - docs/architecture/adr-0006-shape-library-color-weight.md
+    added: 2026-04-22
+    revised: ""
+
+  - purpose: level_config_color_weights_serialization
+    status: active
+    api: "PackedFloat32Array（4 元素，按 CellColor 枚举序：NONE/BLUE/RED/GOLD）"
+    not: "Dictionary[CellState.CellColor, float]（enum key .tres 序列化不安全）；untyped Dictionary（无法在编辑器 Inspector 中友好编辑）"
+    adr: docs/architecture/adr-0006-shape-library-color-weight.md
+    reason: "PackedFloat32Array 在 .tres 中序列化稳定，Inspector 可编辑；enum key 的 typed Dictionary 在 Godot 4.6 .tres 加载后类型降级"
+    referenced_by:
+      - docs/architecture/adr-0006-shape-library-color-weight.md
+    added: 2026-04-22
+    revised: ""
+
+# Example (api_decisions):
 #   - purpose: physics_raycast
 #     status: active
 #     api: PhysicsServer3D.space_get_direct_state()
@@ -157,11 +262,53 @@ api_decisions: []
 # Register a pattern when an ADR explicitly bans it AND other ADRs might
 # unknowingly use it (i.e., it's a tempting but wrong approach for this project).
 
-forbidden_patterns: []
+forbidden_patterns:
+  - pattern: await_without_validity_guard
+    status: active
+    description: "所有使用 `await` 的 GDScript 函数，在 await 返回后必须立即执行 `if not is_instance_valid(self): return` 守卫，防止场景销毁或节点释放后继续执行导致的野指针错误。"
+    why: "SceneTreeTimer 到期时 Godot 不检查回调节点是否仍存活；场景切换（关卡重置）时节点可能在 await 期间被销毁，后续代码访问已释放资源会导致不可预测的错误。"
+    adr: docs/architecture/adr-0005-non-blocking-animation.md
+    added: 2026-04-22
 
-# Example:
-#
-# forbidden_patterns:
+  - pattern: direct_cross_system_state_write
+    status: active
+    description: "系统不得直接写入其他系统拥有的状态。唯一写入方是 state_ownership 注册的 owner_system；其他系统必须通过信号或公开方法请求变更。"
+    why: "直接跨系统写入破坏状态所有权模型，导致并发 bug 和不可追踪的状态变更；违反 ADR-0002 的信号通信规范。"
+    adr: docs/architecture/adr-0002-signal-orchestration.md
+    added: 2026-04-22
+    status: active
+    description: "游戏逻辑数据（BoardState、ResourceCounts 等）禁止使用 Autoload Singleton。SceneManager 是全项目唯一被允许的 Autoload。"
+    why: "Autoload 导致测试无法隔离（GUT headless 无法注入 mock）；全局状态跨关卡污染；违反依赖注入原则。"
+    adr: docs/architecture/adr-0001-boardstate-as-resource.md
+    added: 2026-04-22
+
+  - pattern: duplicate_on_resource
+    status: active
+    description: "禁止对 BoardState 及其子结构调用 Godot 内置 duplicate() 方法，必须使用显式 clone() 方法。"
+    why: "duplicate() 在 4.5 前无法正确深拷贝嵌套 Resource；clone() 提供明确的深拷贝语义且可在测试中验证。"
+    adr: docs/architecture/adr-0001-boardstate-as-resource.md
+    added: 2026-04-22
+
+  - pattern: await_without_validity_guard
+    status: active
+    description: "所有使用 `await` 的 GDScript 函数，在 await 返回后必须立即执行 `if not is_instance_valid(self): return` 守卫。"
+    why: "SceneTreeTimer 到期时 Godot 不检查回调节点是否存活；场景切换时节点可能在 await 期间被销毁，后续代码访问已释放资源导致不可预测错误。"
+    adr: docs/architecture/adr-0005-non-blocking-animation.md
+    added: 2026-04-22
+
+  - pattern: direct_cross_system_state_write
+    status: active
+    description: "系统不得直接写入其他系统拥有的状态。唯一写入方是 state_ownership 注册的 owner_system；其他系统必须通过信号或公开方法请求变更。"
+    why: "直接跨系统写入破坏状态所有权模型，导致并发 bug 和不可追踪的状态变更；违反 ADR-0002 的信号通信规范。"
+    adr: docs/architecture/adr-0002-signal-orchestration.md
+    added: 2026-04-22
+
+  - pattern: typed_dict_enum_key_in_tres
+    status: active
+    description: "禁止在 Godot Resource（.tres 文件）中使用以 enum 类型为键的 typed Dictionary（如 Dictionary[CellState.CellColor, float]）。"
+    why: "Godot 4.6 .tres 反序列化后 enum key 类型降级为 int，导致 typed Dictionary 类型检查失败。使用 PackedFloat32Array（按 enum 顺序索引）或无类型 Dictionary（int 键）替代。"
+    adr: docs/architecture/adr-0006-shape-library-color-weight.md
+    added: 2026-04-22
 #   - pattern: autoload_singleton_coupling
 #     status: active
 #     description: "Systems must not directly reference Autoload singletons by name.

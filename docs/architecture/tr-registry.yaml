@@ -24,33 +24,269 @@
 #
 # STATUS VALUES: active | deprecated | superseded-by: TR-[system]-NNN
 
-version: 1
-last_updated: ""
+version: 2
+last_updated: "2026-04-22"
+last_reviewed: "2026-04-22"
+review_note: "/architecture-review 2026-04-22 — 32 条全部确认 active，无新增，无废弃"
 
-requirements: []
+requirements:
 
-# --- EXAMPLE ENTRIES (remove when first real entries are added) ---
-#
-# - id: TR-combat-001
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Player takes damage from enemies based on attack power minus defence"
-#   created: 2026-03-10
-#   revised: ""
-#   status: active
-#
-# - id: TR-combat-002
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Combo window timing is 0.4 seconds between hits"
-#   created: 2026-03-10
-#   revised: "2026-04-01"
-#   status: active
-#
-# - id: TR-combat-003
-#   system: combat
-#   gdd: design/gdd/combat-system.md
-#   requirement: "Old damage formula using raw stats"
-#   created: 2026-03-10
-#   revised: ""
-#   status: superseded-by: TR-combat-001
+  # ─── #1 棋盘状态管理 (board) ─────────────────────────────────────────────
+
+  - id: TR-board-001
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "BoardState 实现为 Godot Resource，通过依赖注入传递，不使用 Autoload Singleton"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-002
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "CellState 使用 class_name，包含 occupied: bool 和 color: CellState.CellColor 两个字段"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-003
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "CellColor 枚举定义在 CellState 类内部：enum CellColor { NONE=0, BLUE=1, RED=2, GOLD=3 }"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-004
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "棋盘格以平铺一维数组行优先存储；边界检查必须在索引计算之前执行"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-005
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "GRID_WIDTH/GRID_HEIGHT 存储为私有字段，通过 get_width()/get_height() 只读访问"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-006
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "get_cell/get_row/get_column 返回副本而非引用"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-007
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "写入 API：set_cell(row, col, CellState) 和 clear_cells(Array[Vector2i]) 其中 Vector2i(row, col)"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-008
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "get_occupied_count() 使用 O(n) 全量扫描，无缓存"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-009
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "提供 clone() 方法用于 BoardState 深拷贝；禁止调用 duplicate()"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-010
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "board_changed 信号在任何格写入后发射"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-board-011
+    system: board-state-management
+    gdd: design/gdd/board-state-management.md
+    requirement: "默认尺寸 8×8，支持配置范围 GRID_WIDTH 6-10 / GRID_HEIGHT 6-12"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  # ─── #6 方块放置与消除 (place) ───────────────────────────────────────────
+
+  - id: TR-place-001
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "screen_to_grid(screen_pos: Vector2) → Vector2i，越界返回 Vector2i(-1,-1)"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-002
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "多点触控处理：仅追踪第一个 finger_id，第二根手指事件静默忽略"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-003
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "锚点格语义：手指屏幕坐标直接映射到棋盘格，形状其余格以锚点格为基准按固定偏移渲染"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-004
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "CANDIDATE_SLOT_COUNT=3 候选 Slot 管理，每个 Slot 有 Empty/non-Empty 状态"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-005
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "放置合法性验证：Polyomino 每格均在边界内 AND 对应 Cell.occupied=false"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-006
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "放置后立即检测全部行与列；ClearRows 与 ClearCols 在同一帧内并行结算，交叉格仅计一次"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-007
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "消除资源产出按颜色分色统计（F1 公式）：fuel=|BLUE cells|, gear=|RED cells|, ore=|GOLD cells|"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-008
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "连消计数 combo_count = |ClearRows| + |ClearCols|（F2 公式）"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-009
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "软失败检测复杂度上界 S×W×H×N_cells ≤ 1800 次格读取（F3）；SOFT_FAIL_CHECK_DELAY=0.30s"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-010
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "7 态状态机：IDLE/DRAGGING/PLACING/CLEARING/REFRESHING/CHECKING_FAIL/GAME_OVER"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-011
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "CLEARING_ANIM_DURATION=0.25s 消除动画异步播放，不阻塞游戏逻辑"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-012
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "GAME_OVER 状态下冻结全部输入，直到外部 reset 指令触发回 IDLE"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-013
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "elimination_occurred 信号：cleared_cells Array[Dictionary]（每项含 row/col/color，已去重）+ combo_count int"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-014
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "cells_cleared 信号 → 消除反馈系统（粒子/音效触发）"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-015
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "block_placed 信号：position Vector2i + color CellState.CellColor（放置音效触发）"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-016
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "三个 GAME_OVER 相关信号：soft_fail_triggered / game_over_animation_requested / game_over_screen_requested(resource_stats)"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-017
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "手指滑出 DisplayServer.get_display_safe_area() 外 CANCEL_EDGE_MARGIN dp 时主动触发拖拽取消"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-018
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "MVP 颜色池限定为 BLUE/RED（各 0.5 概率）；GOLD 在 Vertical Slice 引入"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-019
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "拖拽幽灵渲染：合法落点 α=0.9 原色；非法落点红色叠加 α=0.35"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-020
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "棋盘边框拖拽时发光，颜色跟随当前形状颜色（α=0.4）"
+    created: 2026-04-22
+    revised: ""
+    status: active
+
+  - id: TR-place-021
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "本系统不直接持有下游系统引用；所有跨系统通信通过 Godot 信号实现"
+    created: 2026-04-22
+    revised: ""
+    status: active

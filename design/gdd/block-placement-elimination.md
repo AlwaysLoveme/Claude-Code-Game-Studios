@@ -2,8 +2,8 @@
 
 > **Status**: Approved
 > **Author**: User + Claude Agents
-> **Last Updated**: 2026-04-21 (Approved after 3 review cycles, 10 blockers resolved)
-> **Implements Pillar**: 心流至上（Pillar 1）/ 每次落子都是决策（Pillar 3）
+> **Last Updated**: 2026-04-22（第 4 次评审修订完成 — 跨文档评审 6 项 Blocking + B6/B7 新增问题，共 7 项全部解决）
+> **Implements Pillar**: 心流至上（Pillar 1）/ 每次落子都是决策（Pillar 3）/ 世界通过玩法呼吸（Pillar 2）
 > **Systems Index**: #6 — MVP | Core Layer
 > **File**: design/gdd/block-placement-elimination.md
 
@@ -39,7 +39,7 @@
 
 **Pillar 对齐**
 - **Pillar 1（心流至上）**：节奏演奏是骨架——连续输入→即时反馈→心流维持
-- **Pillar 2（颜色即选择）**：拣货感是锚点——颜色选择在放置决策里已发生，不是事后奖励
+- **Pillar 2（世界通过玩法呼吸）的感知入口**：拣货感是锚点——消除燃料蓝（飞船燃料进舱）、消除齿轮红（机械零件入库），每次消除都是云海世界的实物拣货，不是抽象数字奖励；"颜色即选择"是实现这一感知的机制手段，属于 Pillar 3 的执行层
 - **Pillar 3（每次落子都是决策）**：由后续 Detailed Design 承接；Player Fantasy 强调"意图"和"节奏"，不强调压力
 
 **参照游戏**
@@ -54,16 +54,19 @@
 ### Core Rules
 
 **R1 网格状态定义**
-- R1.1 棋盘为 8×8，坐标原点 (0,0) 左上角，列 x∈[0,7]，行 y∈[0,7]，共 64 格
-- R1.2 每格持有 `CellState = {occupied: bool, color: Color|null}`；Color ∈ {BLUE, RED, GOLD, NONE}
-- R1.3 棋盘初始全空（occupied=false，color=null）
+- R1.1 棋盘为 `GRID_WIDTH × GRID_HEIGHT`（默认 8×8），坐标原点 (0,0) 左上角，列 x∈[0,GRID_WIDTH-1]，行 y∈[0,GRID_HEIGHT-1]，共 `GRID_WIDTH × GRID_HEIGHT` 格（默认 64 格）；棋盘尺寸通过调节旋钮配置，实际值由 #1 BoardState 的 `get_width()`/`get_height()` 接口读取
+- R1.2 每格持有 `CellState = {occupied: bool, color: CellState.CellColor}`；`CellColor` 枚举定义在 `CellState` 类内部（`enum CellColor { NONE=0, BLUE=1, RED=2, GOLD=3 }`），与 #1 GDD R1.2 保持一致；**不使用 Godot 内置 `Color` 类型**——颜色在此仅为资源类型标识符，渲染颜色值的映射由表现层维护
+- R1.3 棋盘初始全空（occupied=false，color=CellState.CellColor.NONE）
 
 **R2 候选区规则**
 - R2.1 候选区同时持有 3 个 Slot（Slot 0/1/2），每个 Slot 持有一个 Polyomino（形状+颜色）
 - R2.2 初始及刷新时，从形状库随机抽取 3 个 Polyomino 分别填入 Slot 0-2（允许重复）
 - R2.3 每个 Slot 放置后变为 Empty；无法将形状放回 Slot
 - R2.4 **刷新触发**：当且仅当 3 个 Slot 全为 Empty 时，立即生成新一组 3 个形状
-- R2.5 **颜色分配（Provisional）**：生成新形状时，每个 Polyomino 的颜色从 {BLUE, RED, GOLD} 等概率独立随机选取（各 1/3）；NONE 不作为候选区生成颜色。此策略为 Provisional——颜色/资源类型定义 GDD 与方块形状库 GDD 完成后，关卡级颜色权重配置将在此处替换等概率随机
+- R2.5 **颜色分配**：生成新形状时，每个 Polyomino 的颜色按以下规则分配：
+  - **MVP 阶段**：从 {BLUE, RED} 各 1/2 概率独立随机选取；NONE 不作为候选区生成颜色。GOLD 在 Vertical Slice 阶段引入（与 game-concept.md MVP 定义对齐：MVP 仅含 2 种颜色资源）。
+  - **Vertical Slice 及后续**：从 {BLUE, RED, GOLD} 按关卡级颜色权重配置选取。
+  - **关卡颜色权重接口需求（对方块形状库 GDD #2 的约束）**：方块形状库 (#2) 必须提供关卡级颜色权重配置接口（如 `set_color_weights(weights: Dictionary[CellState.CellColor, float])`），以支持不同关卡调整各颜色出现概率——确保玩家在追求特定资源配额时有真实的能动性（Pillar 3：每次落子都是决策），不退化为纯粹等待随机分配。
 
 **R3 放置规则**
 - R3.0 **拖拽锚点（Anchor Cell）**：玩家初次触碰 Slot 内形状时，触碰点所在的 Polyomino 格（或最近的格）记为锚点格（anchor cell）；拖拽过程中，`screen_to_grid(finger_pos)` 所得坐标即为锚点格在棋盘上的映射位置，形状其余格以锚点格为基准按固定偏移渲染；若 `screen_to_grid` 返回 `(-1,-1)`（越界），锚点格保持上一帧的有效坐标不变。**坐标系说明**：`screen_to_grid` 直接将手指屏幕坐标映射到棋盘格，与候选区的 1.3× 放大显示尺寸无关——手指在哪、锚点格就在棋盘的哪一格，不做缩放补偿
@@ -74,7 +77,7 @@
 
 **R4 消除触发与执行**
 - R4.1 每次合法放置后立即检测全部行与列
-- R4.2 消除条件：该行/列全部 8 个 Cell occupied=true
+- R4.2 消除条件：该行全部 `GRID_WIDTH` 个 Cell（或该列全部 `GRID_HEIGHT` 个 Cell）均为 occupied=true
 - R4.3 收集满足消除条件的行集合 ClearRows 和列集合 ClearCols
 - R4.4 **同时消除**：ClearRows 与 ClearCols 所有格在同一帧内并行结算；行列交叉格**仅计一次资源**
 - R4.5 资源产出：BLUE→1 燃料，RED→1 齿轮，GOLD→1 矿石（每格各计一次）
@@ -87,7 +90,17 @@
 **R6 软失败检测**
 - R6.1 触发时机：(a) 合法放置后消除结算完成；(b) 候选区刷新完成后
 - R6.2 判定：对每个非 Empty Slot，遍历棋盘所有 anchor 坐标做合法性检查；**若无任何 Slot 有合法放置位** → 软失败
-- R6.3 软失败后：发射 `soft_fail_triggered` 信号；冻结输入；等待外部重置指令
+- R6.3 软失败后执行序列（参考 Block Blast 风格）：
+  - (a) 发射 `soft_fail_triggered` 信号（无额外数据）
+  - (b) 冻结全部输入
+  - (c) **棋盘失败动画**（约 0.6–0.8s）：全部占用格逐行从下至上闪烁灰暗（或碎裂消散），棋盘整体渐变至深色遮罩，视觉传达"空间已满，无法继续"——由方块消除反馈（#16）实现视觉细节；本系统发射 `game_over_animation_requested` 信号触发之
+  - (d) 动画结束后跳转 **Game Over 独立页面**（全屏覆盖）；发射 `game_over_screen_requested` 信号，由游戏主 HUD（#15）或专属 Game Over 界面接收并展示
+  - (e) Game Over 页面最低规格：本局资源收集量统计显示 + **"重新开始"主按钮**（P0）。可选（Vertical Slice）："返回主菜单"次按钮
+  - (f) 玩家点击"重新开始"后：发射外部 reset 指令 → 清空棋盘（全格重置为空）→ 清空候选区 → 触发候选区刷新（R2.4）→ 系统回到 IDLE 状态
+- R6.4 **信号扩展（GAME_OVER 相关）**：
+  - `game_over_animation_requested`：发射给 #16，触发棋盘失败动画；无额外数据
+  - `game_over_screen_requested`：发射给 #15，请求显示 Game Over 页面；携带 `resource_stats: Dictionary`（本局各色资源收集量）
+  - 本系统不直接持有 #15/#16 引用，所有通信经由 Godot 信号系统
 
 ### States and Transitions
 
@@ -114,7 +127,7 @@
 | CLEARING | 全 Slot Empty | REFRESHING |
 | REFRESHING | 新形状生成完毕 | CHECKING_FAIL |
 | CHECKING_FAIL | 存在合法放置位 | IDLE |
-| CHECKING_FAIL | 无任何合法放置位 | GAME_OVER |
+| CHECKING_FAIL | 无任何合法放置位 | GAME_OVER（触发棋盘失败动画 → Game Over 页面，输入冻结）|
 | GAME_OVER | 外部 reset 指令 | IDLE |
 
 ### Interactions with Other Systems
@@ -124,17 +137,19 @@
 | 系统 | 接口（Provisional）| 数据方向 |
 |------|-------------------|---------|
 | 棋盘状态管理 | `get_cell(row, col) → CellState`<br>`set_cell(row, col, CellState)` | 本系统读写格状态 |
-| 方块形状库 | `get_shapes(count: int) → Array[ShapeData]`<br>ShapeData = {cells: Array[Vector2i], color: Color} | 本系统请求新形状 |
+| 方块形状库 | `get_shapes(count: int) → Array[ShapeData]`<br>ShapeData = {cells: Array[Vector2i], color: CellState.CellColor} | 本系统请求新形状 |
 | 输入处理系统 | `screen_to_grid(pos: Vector2) → Vector2i`（越界返 (-1,-1)）<br>信号：touch_drag_start/move/end | 本系统消费触控事件 |
 
 **下游输出（本系统发射）**
 
 | 信号 | 接收系统 | 数据 |
 |------|---------|------|
-| `elimination_occurred` | 颜色资源生成 | cleared_cells: Array[{row,col,color}], combo_count: int |
+| `elimination_occurred` | 颜色资源生成 | cleared_cells: Array[Dictionary]（每项含 row: int, col: int, color: CellState.CellColor，已去重）, combo_count: int |
 | `cells_cleared` | 方块消除反馈 | cleared_cells + 位置信息（粒子/音效用）|
-| `block_placed` | 方块消除反馈 | position: Vector2i, color: Color（放置音效用）|
-| `soft_fail_triggered` | 棋盘满/软失败 | 无额外数据 |
+| `block_placed` | 方块消除反馈 | position: Vector2i, color: CellState.CellColor（放置音效用）|
+| `soft_fail_triggered` | （#6 自包含处理，无外部接收方；#8 职责为填满率 HUD 预警，不参与此信号链）| 无额外数据 |
+| `game_over_animation_requested` | 方块消除反馈（#16）| 无额外数据；触发棋盘失败动画 |
+| `game_over_screen_requested` | 游戏主 HUD（#15）| resource_stats: Dictionary（本局各色资源收集量）|
 
 所有信号均以 Godot 信号系统实现；本系统不直接持有下游系统引用。
 
@@ -173,21 +188,21 @@ combo_count = |ClearRows| + |ClearCols|
 
 **F3 软失败检测复杂度**（工程参考）
 ```
-T_check = S × W × H × N_cells ≤ 3 × 8 × 8 × 5 = 960 次格读取
+T_check = S × W × H × N_cells ≤ 3 × 10 × 12 × 5 = 1800 次格读取
 ```
 变量定义：
 - `S`：非 Empty Slot 数量（1–3）
-- `W × H`：棋盘尺寸（8×8 = 64 个 anchor 坐标）
+- `W × H`：棋盘尺寸（Tuning Knobs 最大配置 W=10, H=12 = 120 个 anchor 坐标；默认 8×8 = 64）
 - `N_cells`：每个 Polyomino 的格数（最大形状 5 格）
 - 每个 anchor 坐标需对形状所有格做边界 + occupied 检查，故乘以 N_cells
 
-每次触发 ≤960 次格读取（GDScript 哈希读取约 0.1ms），无性能风险。
+每次触发 ≤1800 次格读取（GDScript 哈希读取约 0.1ms），无性能风险。默认配置（8×8）上界为 960 次。
 
 **F4 棋盘填满率**（调优监控指标）
 ```
-fill_rate = occupied_cells / 64
+fill_rate = occupied_cells / (GRID_WIDTH × GRID_HEIGHT)
 ```
-fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬规则）。
+fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬规则）。`occupied_cells` 通过 `BoardState.get_occupied_count()` 接口获取，分母通过 `get_width() × get_height()` 计算——与 #1 GDD F2 权威公式保持一致。
 
 **示例计算**
 > 场景：放置后触发第 3 行和第 2 列同时消除，交叉格 (3,2) 颜色=BLUE
@@ -239,19 +254,20 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 
 | 系统 | 依赖内容 | GDD 状态 | 接口状态 |
 |------|---------|---------|---------|
-| 棋盘状态管理（#1）| `CellState` 读写接口 | 未设计 | **Provisional**（契约见 Section C Interactions）|
+| 棋盘状态管理（#1）| `CellState` 读写接口 | **已 Approved** | **Provisional**（契约见 Section C Interactions）|
 | 方块形状库（#2）| `get_shapes(count)` 接口、`ShapeData` 结构 | 未设计 | **Provisional**（契约见 Section C Interactions）|
 | 输入处理系统（#5）| 触控拖放事件、`screen_to_grid()` 坐标映射 | 未设计 | **Provisional**（契约见 Section C Interactions）|
 
-> 三个上游依赖均未设计。本文件的 Provisional 接口契约是后续设计这三个系统时的约束输入——它们的 GDD 必须满足 Section C Interactions 中的接口规格。
+> 上游依赖中 #1 已 Approved，接口契约稳定；#2 和 #5 尚未设计，Provisional 接口契约是后续设计这两个系统时的约束输入——它们的 GDD 必须满足 Section C Interactions 中的接口规格。特别约束：方块形状库（#2）必须实现 R2.5 所列的关卡颜色权重配置接口。
 
 **下游被依赖（依赖本系统的系统）**
 
 | 系统 | 消费内容 |
 |------|---------|
 | 颜色资源生成（#9）| `elimination_occurred` 信号（cleared_cells, combo_count）|
-| 方块消除反馈（#16）| `cells_cleared` 信号；`block_placed` 信号 |
+| 方块消除反馈（#16）| `cells_cleared` 信号；`block_placed` 信号；`game_over_animation_requested` 信号（触发棋盘失败动画）|
 | 棋盘满/软失败（#8）| `soft_fail_triggered` 信号 |
+| 游戏主 HUD（#15）| `game_over_screen_requested` 信号（携带 resource_stats，请求显示 Game Over 页面）|
 | 新手引导（#24）| 依赖本系统可玩状态进行教学演示（Vertical Slice 阶段）|
 
 **与同层系统的协调关系**
@@ -309,27 +325,29 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 
 ## Acceptance Criteria
 
-| # | 测试场景 | 通过条件 | 优先级 |
-|---|---------|---------|-------|
-| AC1 | 将形状拖入空棋盘合法位置并松手 | 形状写入棋盘，Slot 变 Empty，棋盘渲染更新 | P0 |
-| AC2 | 将形状拖入有重叠格的位置并松手 | 形状返回原 Slot，棋盘不变，无错误日志 | P0 |
-| AC3 | 放置形状后某一行全部占满 | 该行清空，`elimination_occurred` 发射，资源计数增加 | P0 |
-| AC4 | 放置后某行和某列同时满 | 两者同时清除，交叉格颜色仅计一次资源 | P0 |
-| AC5 | 放置第 3 个形状（候选区全空）| 消除结算后立即生成新一组 3 个形状 | P0 |
-| AC6 | 新形状生成后无任何合法放置位 | `soft_fail_triggered` 发射，输入冻结 | P0 |
-| AC7 | CLEARING 状态下触碰候选区 | 无响应，CLEARING 不提前中止 | P1 |
-| AC8 | 拖拽时第二根手指触碰屏幕 | 第一根手指拖拽不中断 | P1 |
-| AC9 | 手指滑出屏幕边缘 | 形状返回 Slot，系统回到 IDLE | P1 |
-| AC10 | 放置触发全棋盘消除（64 格）| 棋盘清空，候选区刷新，无崩溃 | P2 |
-| AC11 | 在 iPhone SE（375px）上放置形状 | 棋盘格和候选区均可正常触控，无误触 | P1 |
-| AC12 | 60fps 下连续放置 50 次（含消除）| 无掉帧（≤16.6ms/frame），软失败检测无卡顿 | P1 |
-| AC13 | 消除包含 color=NONE 格的行/列 | `elimination_occurred` 信号的 `cleared_cells` 数组中，color=NONE 的格其 color 字段值为 NONE；下游颜色资源生成系统对这些格的燃料/齿轮/矿石 yield 计算结果均为 0；可通过 GUT 注入 mock 信号验证 | P1 |
+> **测试类型说明**：`[L]` = 逻辑类，可 GUT 自动化；`[手工]` = 需在真机/模拟器上手动验证；`[混合]` = 逻辑层可自动化，视觉/性能层需手工。
+
+| # | 前置条件 | 测试场景 | 通过条件 | 类型 | 优先级 |
+|---|---------|---------|---------|------|-------|
+| AC1 | 系统 IDLE；BoardState 已初始化（默认尺寸）；全部格 occupied=false；Slot 0 持有已知 Polyomino（颜色 BLUE，形状 [(0,0),(0,1)]）；目标放置位置为 (row=3, col=4)/(3,5)（合法，空格） | 将 Slot 0 形状拖入目标位置并松手 | `get_cell(3,4).occupied==true && color==BLUE`；`get_cell(3,5).occupied==true && color==BLUE`；Slot 0 变 Empty；`elimination_occurred` 未发射（无消除）；视觉层（手工）：棋盘格渲染显示 BLUE 色方块 | [混合] | P0 |
+| AC2 | 系统 IDLE；(row=2,col=2) 已占用（occupied=true）；Slot 0 持有包含 (row=2,col=2) 的 Polyomino | 将 Slot 0 形状拖至 (2,2) 重叠位置并松手 | Slot 0 状态未变（非 Empty）；`get_cell(2,2)` 占用格不变；无 push_error；`elimination_occurred` 未发射 | [L] | P0 |
+| AC3 | 系统 IDLE；第 3 行（row=3）前 7 列已占用（col=0-6，颜色任意）；Slot 0 持有 1×1 Polyomino（颜色 RED）可填入 (row=3,col=7) | 放置 Slot 0 使第 3 行填满 | `elimination_occurred` 发射；`cleared_cells` 数组长度 == GRID_WIDTH；所有元素 row==3；`combo_count == 1`。**断言信号内容（不依赖下游 #9）** | [L] | P0 |
+| AC4 | 系统 IDLE；第 2 行（row=2）前 7 列已占用，第 5 列（col=5）前 7 行已占用，交叉格 (row=2,col=5) 未占用；Slot 0 持有可同时填满该行该列的 Polyomino | 放置后第 2 行和第 5 列同时满 | `elimination_occurred` 发射；`cleared_cells` 长度 == 2×GRID_WIDTH - 1（默认 15）；`cleared_cells` 中 row==2,col==5 的元素仅出现一次（去重验证）；`combo_count == 2` | [L] | P0 |
+| AC5 | 系统 IDLE；Slot 0 和 Slot 1 已为 Empty，Slot 2 持有 Polyomino；放置后无行/列消除 | 放置 Slot 2 使候选区全空 | CLEARING_ANIM_DURATION + SOFT_FAIL_CHECK_DELAY（约 0.55s）后，三个 Slot 均为非 Empty 状态；新形状颜色 ∈ {BLUE, RED}（MVP 阶段） | [L] | P0 |
+| AC6 | 系统 IDLE；BoardState 预填至无任何宽度≥2 的连续空格（使用测试 fixture 常量定义的棋盘布局，确保所有 1×2 及以上形状均无合法放置位）；mock ShapeLibrary 返回已知的 1×2 水平 Polyomino；执行候选区刷新后触发 CHECKING_FAIL | 新形状生成后无任何合法放置位 | 系统状态机 == GAME_OVER；`soft_fail_triggered` 已发射；`game_over_animation_requested` 已发射；注入一次 touch_drag_start 事件后状态机仍为 GAME_OVER（输入冻结验证） | [L] | P0 |
+| AC7 | 系统 CLEARING（消除动画进行中） | CLEARING 状态下触碰候选区 | 注入 touch_drag_start 事件后状态机仍为 CLEARING（逻辑层）；动画不中止（手工目视验证） | [混合] | P1 |
+| AC8 | 系统 DRAGGING（第一根手指拖拽中） | 第二根手指触碰屏幕 | 第一根手指拖拽状态不中断；系统状态机仍为 DRAGGING。**注：多点触控事件注入在 GUT headless 中受限，优先真机或 Godot Editor 手动验证** | [手工] | P1 |
+| AC9 | 系统 DRAGGING；手指在棋盘区域内拖拽 | 手指滑出 DisplayServer.get_display_safe_area() 返回的安全矩形外 CANCEL_EDGE_MARGIN dp 处 | 形状返回 Slot，系统回到 IDLE。**边界验证**：刚好在安全区内不触发取消；超出 CANCEL_EDGE_MARGIN 后触发取消 | [手工] | P1 |
+| AC10 | 系统 IDLE；BoardState 预填至仅差一块即可触发全盘消除（默认 8×8 配置，差 GRID_WIDTH 格） | 放置触发全棋盘消除（GRID_WIDTH × GRID_HEIGHT 格，默认配置为 64 格）| 棋盘全格 occupied=false；候选区刷新完成（三个 Slot 非 Empty）；无崩溃；`combo_count == GRID_HEIGHT + GRID_WIDTH`（8+8=16） | [L] | P2 |
+| AC11 | iPhone SE 真机或 375px 宽度模拟器 | 在 iPhone SE（375px）上放置形状 | 棋盘格（约 36-40dp）和候选区形状（1.3× 放大）均可正常触控，无误触，最小触摸目标 ≥ 44×44dp。**截图存 production/qa/evidence/ac11-iphonese.png** | [手工] | P1 |
+| AC12 | 中端 Android 目标设备（或等效性能模拟器） | 60fps 下连续放置 50 次（含消除） | 逻辑层（GUT 自动化）：50 次放置状态机均正确；帧率/卡顿层（手工真机）：无掉帧（≤16.6ms/frame），软失败检测不可感知卡顿 | [混合] | P1 |
+| AC13 | **[Vertical Slice AC — MVP 阶段跳过]** 使用依赖注入绕过 BoardState 非法状态保护（#1 R1.3 在 MVP 阶段拒绝 occupied=true,color=NONE 写入），直接构造持有 NONE 色占用格的 mock BoardState | 消除包含 color=NONE 格的行/列 | `elimination_occurred` 信号的 `cleared_cells` 中，NONE 色格 color 字段值为 `CellState.CellColor.NONE`；通过 GUT mock 验证下游对此格的燃料/齿轮/矿石 yield 均为 0 | [L] | P1 |
 
 ---
 
 ## Open Questions
 
-1. **棋盘尺寸最终确定**：本文使用 8×8 作为工作值。棋盘状态管理 GDD 完成后需对齐。
-2. **颜色分配策略**：BLUE/RED/GOLD 如何分配给候选形状？是否有关卡级别的颜色权重配置？（颜色/资源类型定义 + 方块形状库 GDD 待决）
+1. ~~**棋盘尺寸最终确定**~~：✅ 已解决 — #1 GDD Approved，权威值为 GRID_WIDTH=8/GRID_HEIGHT=8（可调），本文已更新为动态引用
+2. ~~**颜色分配策略**~~：✅ 已解决 — MVP 阶段 BLUE/RED 各 1/2；关卡权重接口需求已写入 R2.5，待方块形状库 GDD (#2) 实现
 3. **连消奖励是否需要倍率**：目前 combo_count 传递给颜色资源生成，是否在该系统处理倍率，或本系统直接应用倍率？（颜色资源生成 GDD 待决）
 4. **候选区形状预览尺寸**：1.3× 放大系数需原型测试验证是否足够易于触控。

@@ -1,5 +1,17 @@
 # Review Log: 方块放置与消除
 
+## Review — 2026-04-22 — Verdict: APPROVED
+**第四次评审（full review，5 名专家 + 修订）**
+
+**Scope signal:** L
+**Specialists:** game-designer, systems-designer, ux-designer, qa-lead, creative-director
+**Blocking items:** 7 → 0（全部修复）| Recommended: 8
+**Prior verdict resolved:** 是 — 触发原因为 /review-all-gdds 跨文档评审发现 6 项 Blocking（C-B1/C-B2/C-B3/C-B4/D-B1/D-B2），本次同时解决 2 项新 Blocking（B6 颜色供给可达性、B7 AC 前提条件）
+
+**Summary:** GDD 机制骨架成熟，经 4 轮评审累计解决 17 个 Blocking。本次核心修复：(1) 全文 CellColor 类型统一为 `CellState.CellColor` 枚举；(2) R1.1/R4.2/F3/F4 从硬编码 8/64 改为动态引用 `get_width()/get_height()`；(3) R2.5 MVP 颜色池限定为 BLUE/RED 并补充关卡颜色权重接口需求；(4) Pillar 2 标签修正；(5) R6.3 扩展为 Game Over 独立页面流（棋盘失败动画 → 全屏 Game Over 页）；(6) AC 全表重写，补充前置条件、断言层级、测试类型标注。
+
+---
+
 ## Review — 2026-04-21 — Verdict: APPROVED
 **第三次评审（lean re-review）**
 
