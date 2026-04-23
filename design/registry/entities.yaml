@@ -37,7 +37,7 @@
 #   Each entry: name, status, source, referenced_by[], attributes{}, added, revised
 
 version: 1
-last_updated: "2026-04-21"
+last_updated: "2026-04-23"
 
 # ─── ENTITIES ────────────────────────────────────────────────────────────────
 
@@ -85,6 +85,41 @@ constants:
     value: "enum { NONE=0, BLUE=1, RED=2, GOLD=3 }"
     unit: enum
     added: 2026-04-21
+    revised: ""
+
+  - name: CANDIDATE_SLOT_COUNT
+    status: active
+    source: design/gdd/block-placement-elimination.md
+    referenced_by:
+      - design/gdd/block-placement-elimination.md
+    value: 3
+    unit: slots
+    notes: "候选区同时持有的 Slot 数量。影响 R2.1/R2.4/R5.x/F3（S 变量上界）。下游 #7 方块候选区 GDD 必须与此值对齐。"
+    added: 2026-04-22
+    revised: ""
+
+  - name: COLOR_RESOURCE_MAP
+    status: active
+    source: design/gdd/block-placement-elimination.md
+    referenced_by:
+      - design/gdd/block-placement-elimination.md
+      - design/gdd/elimination-feedback.md
+    value: "BLUE→燃料(fuel), RED→齿轮(gear), GOLD→矿石(ore)"
+    unit: mapping
+    notes: "颜色到资源类型的权威映射。下游 #9 颜色资源生成、#10 资源计数追踪、#11 资源配额目标均必须遵循此映射。"
+    added: 2026-04-22
+    revised: ""
+
+  - name: CLEARING_ANIM_DURATION
+    status: active
+    source: design/gdd/block-placement-elimination.md
+    referenced_by:
+      - design/gdd/block-placement-elimination.md
+      - design/gdd/elimination-feedback.md
+    value: 0.25
+    unit: seconds
+    notes: "消除动画时长。#16 消除反馈系统的 L2/L3 反馈序列必须在此时长内完成。#6 的 SOFT_FAIL_CHECK_DELAY 下界 = 此值 + 0.05s。"
+    added: 2026-04-23
     revised: ""
 
 # ─── ENTITIES ────────────────────────────────────────────────────────────────
