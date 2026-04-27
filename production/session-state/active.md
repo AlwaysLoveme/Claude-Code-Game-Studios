@@ -1,7 +1,8 @@
 # Session State — 云海航路
 
 ## Current Task
-/prototype 核心消除+资源系统 — 等待用户在 Godot 中运行原型并反馈体验
+输入处理系统 #5 — **Revised**（3B+5R 全修复，19 条 AC，等待 /design-review 确认）
+→ 下一步：用户决定是否接受或重新评审
 
 ## Status
 - [x] /brainstorm — game-concept.md 完成
@@ -36,6 +37,11 @@
 - [x] /prototype 核心消除+资源系统 — **PROCEED（附条件）**（2026-04-23）
 - [x] REPORT.md — 已写入 prototypes/core-elimination/REPORT.md
 - [x] /design-system 消除反馈系统 — **Designed**（2026-04-23，11 节全部写入）
+- [x] /design-system 方块形状库 — **Approved**（2026-04-23，8 节，13 条 AC）
+- [x] /design-system 颜色/资源类型定义 — **Revised**（2026-04-27 评审修订，5 Blocking + 7 Recommended 全修复，22 条 AC）
+- [x] /design-system 关卡配置数据 — **Designed**（2026-04-27，8 节完整，LevelConfig+AreaConfig Resource，22 条 AC）
+- [x] /design-system 输入处理系统 — **Revised**（2026-04-27，3 Blocking + 5 Recommended 全修复，19 条 AC）
+- [x] /design-system 方块候选区 — **Revised**（2026-04-27 评审修订，6 Blocking + 10 Recommended 全修复，17 条 AC）
 
 ## Key Decisions
 - 27 个系统，MVP 20 个，垂直切片 +5，Alpha +2
@@ -54,6 +60,10 @@
 - **Game Over 流程**：棋盘失败动画（#16）→ 独立 Game Over 页面（#15）→ 重开按钮（R6.3/R6.4）
 - **关卡颜色权重配置接口需求**：方块形状库 (#2) 必须提供 `set_color_weights()` 接口（R2.5 约束）
 - **#8 职责定义**：填满率 HUD 预警（fill_rate ≥ 0.85），不接收 soft_fail_triggered，不参与 GAME_OVER 流程（2026-04-22 跨文档评审裁定）
+- **#3 颜色/资源定义**：资源层 `StringName` 标识符 `&"fuel"`/`&"gear"`/`&"ore"`，激活状态三阶段（Tutorial: BLUE only, MVP: BLUE/RED, VS: +GOLD），关卡级覆盖接口 `set_level_active_colors()`，`extends RefCounted`（2026-04-27 评审修订）
+- **#4 关卡配置数据**：LevelConfig+AreaConfig 双层 `.tres` Resource 结构；棋盘尺寸 0=继承全局默认；配额目标格式（target amount）；颜色权重空 Dictionary=使用阶段默认；node_type 四种值（quota/treasure/boss/tutorial）；F1 验证规则（配额非空+颜色激活+ID唯一）；F2 设计期难度估算公式（T_clear）
+- **#5 输入处理系统修订**：cancel_rect 窄屏保护 min_w/min_h=80px；多点触控 R4.6 定义"追踪手指松开后其他手指静默忽略"；拖拽中延迟初始化（_pending_init_params）；信号发射顺序 R6.6；`Vector2i(col, row)` 裁定为权威定义（2026-04-27）
+- **#7 方块候选区**：CANDIDATE_SLOT_COUNT=3（registry 锁定）；**逐槽补位为权威策略**（#6 GDD 需修订对齐）；棋盘清空全量刷新**事件驱动**（OQ-1 方案 A，监听 board_cleared 信号）；槽位 `mouse_filter = MOUSE_FILTER_IGNORE` 穿透到 InputHandler；R8 拖拽视觉定义 touch start/drag/place/cancel 四阶段；状态机 4 状态（INITIALIZING/READY/REFRESHING/DESTROYED）；AC 17 条（含 RNG 固定 seed + 副本保护 + 越界查询）
 
 ## #6 修订摘要（2026-04-22）
 - B1: CellColor 类型全文统一（R1.2, ShapeData, 信号）
@@ -64,6 +74,8 @@
 - B7: AC 全表重写（前置条件 + 断言层级 + 测试类型标注）
 
 ## Files Active
+- design/gdd/color-resource-definition.md（**Designed**，2026-04-24，待独立 session /design-review）
+- design/registry/entities.yaml（8 条目：5 原有 + RESOURCE_NAMES + COLOR_ACTIVATION_MVP + COLOR_RESOURCE_MAP.referenced_by 更新）
 - docs/architecture/adr-0006-shape-library-color-weight.md（Accepted）
 - docs/architecture/adr-0005-non-blocking-animation.md（Accepted）
 - docs/architecture/architecture-review-2026-04-22.md（评审报告，CONCERNS）
@@ -74,8 +86,12 @@
 - docs/architecture/adr-0002-signal-orchestration.md（Accepted）
 - docs/architecture/adr-0003-rendering-backend.md（Accepted）
 - docs/architecture/adr-0004-touch-input-architecture.md（Accepted）
-- docs/registry/architecture.yaml（5 状态 + 4 API 决策 + 2 禁止模式）
+- design/gdd/shape-library.md（**Approved**，2026-04-23）
 - design/gdd/board-state-management.md（Approved）
 - design/gdd/block-placement-elimination.md（Approved，2026-04-22 修订）
-- design/gdd/systems-index.md（#1/#6 均标注 Approved）
-- design/registry/entities.yaml（5 常量已注册）
+- design/gdd/systems-index.md（#1/#2/#6 Approved，#3/#5/#7 Revised，#4 Designed）
+- design/gdd/level-config-data.md（**Designed**，2026-04-27，8 节完整）
+- design/gdd/input-handler.md（**Revised**，2026-04-27，3B+5R 全修复，19 条 AC）
+- design/gdd/reviews/input-handler-review-log.md（评审日志，2026-04-27）
+- design/gdd/candidate-area.md（**Revised**，2026-04-27 评审修订，6 Blocking 全修复，17 条 AC）
+- design/gdd/reviews/candidate-area-review-log.md（评审日志，2026-04-27）

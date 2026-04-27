@@ -18,12 +18,12 @@
 | # | 系统名称 | 类别 | 优先级 | 状态 | 设计文档 | 依赖 |
 |---|---------|------|--------|------|---------|------|
 | 1 | 棋盘状态管理 | Core | MVP | **Approved** | design/gdd/board-state-management.md | 无 |
-| 2 | 方块形状库 | Core | MVP | Not Started | — | 无 |
-| 3 | 颜色/资源类型定义 | Core | MVP | Not Started | — | 无 |
-| 4 | 关卡配置数据 | Core | MVP | Not Started | — | 无 |
-| 5 | 输入处理系统 | Core | MVP | Not Started | — | 无 |
+| 2 | 方块形状库 | Core | MVP | **Approved** | design/gdd/shape-library.md | 无 |
+| 3 | 颜色/资源类型定义 | Core | MVP | **Approved** | design/gdd/color-resource-definition.md | 无 |
+| 4 | 关卡配置数据 | Core | MVP | **Approved** | design/gdd/level-config-data.md | 无 |
+| 5 | 输入处理系统 | Core | MVP | **Revised** | design/gdd/input-handler.md | 无 |
 | 6 | 方块放置与消除 | Gameplay | MVP | **Approved** | design/gdd/block-placement-elimination.md | 棋盘状态管理, 方块形状库, 输入处理系统 |
-| 7 | 方块候选区 | Gameplay | MVP | Not Started | — | 方块形状库 |
+| 7 | 方块候选区 | Gameplay | MVP | **In Review → Revised** | design/gdd/candidate-area.md | 方块形状库, 输入处理系统 |
 | 8 | 棋盘满/软失败 | Gameplay | MVP | Not Started | — | 棋盘状态管理 |
 | 9 | 颜色资源生成 | Gameplay | MVP | Not Started | — | 颜色/资源类型定义, 方块放置与消除 |
 | 10 | 资源计数追踪 ★ | Gameplay | MVP | Not Started | — | 颜色资源生成 |
@@ -85,7 +85,7 @@
 ### Core 层（依赖 Foundation）
 
 6. **方块放置与消除** — 依赖：棋盘状态管理, 方块形状库, 输入处理系统
-7. **方块候选区** — 依赖：方块形状库
+7. **方块候选区** — 依赖：方块形状库, 输入处理系统
 8. **棋盘满/软失败** — 依赖：棋盘状态管理
 9. **颜色资源生成** — 依赖：颜色/资源类型定义, 方块放置与消除
 10. **资源计数追踪 ★** — 依赖：颜色资源生成
@@ -179,10 +179,10 @@
 | 指标 | 数量 |
 |------|------|
 | 已识别系统总数 | 27 |
-| 已启动设计文档 | 2 |
-| 已审阅设计文档 | 2 |
-| 已批准设计文档 | 2 |
-| MVP 系统已设计 | 2 / 20 |
+| 已启动设计文档 | 8 |
+| 已审阅设计文档 | 7 |
+| 已批准设计文档 | 5 |
+| MVP 系统已设计 | 8 / 20（#5 Revised，#7 Revised）|
 | Vertical Slice 系统已设计 | 0 / 5 |
 | Alpha 系统已设计 | 0 / 2 |
 

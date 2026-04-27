@@ -37,7 +37,7 @@
 #   Each entry: name, status, source, referenced_by[], attributes{}, added, revised
 
 version: 1
-last_updated: "2026-04-23"
+last_updated: "2026-04-24"
 
 # ─── ENTITIES ────────────────────────────────────────────────────────────────
 
@@ -82,6 +82,7 @@ constants:
     referenced_by:
       - design/gdd/board-state-management.md
       - design/gdd/block-placement-elimination.md
+      - design/gdd/color-resource-definition.md
     value: "enum { NONE=0, BLUE=1, RED=2, GOLD=3 }"
     unit: enum
     added: 2026-04-21
@@ -92,11 +93,13 @@ constants:
     source: design/gdd/block-placement-elimination.md
     referenced_by:
       - design/gdd/block-placement-elimination.md
+      - design/gdd/candidate-area.md
+      - design/gdd/shape-library.md
     value: 3
     unit: slots
-    notes: "候选区同时持有的 Slot 数量。影响 R2.1/R2.4/R5.x/F3（S 变量上界）。下游 #7 方块候选区 GDD 必须与此值对齐。"
+    notes: "候选区同时持有的 Slot 数量。影响 R2.1/R2.4/R5.x/F3（S 变量上界）。下游 #7 方块候选区 GDD 必须与此值对齐。#6 刷新策略修订后以 #7 逐槽补位为权威。"
     added: 2026-04-22
-    revised: ""
+    revised: "2026-04-27"
 
   - name: COLOR_RESOURCE_MAP
     status: active
@@ -104,10 +107,33 @@ constants:
     referenced_by:
       - design/gdd/block-placement-elimination.md
       - design/gdd/elimination-feedback.md
+      - design/gdd/color-resource-definition.md
     value: "BLUE→燃料(fuel), RED→齿轮(gear), GOLD→矿石(ore)"
     unit: mapping
-    notes: "颜色到资源类型的权威映射。下游 #9 颜色资源生成、#10 资源计数追踪、#11 资源配额目标均必须遵循此映射。"
+    notes: "颜色到资源类型的权威映射。下游 #9 颜色资源生成、#10 资源计数追踪、#11 资源配额目标均必须遵循此映射。资源层字符串标识符权威定义见 RESOURCE_NAMES 条目（#3 GDD 正式确立）。"
     added: 2026-04-22
+    revised: "2026-04-24"
+
+  - name: RESOURCE_NAMES
+    status: active
+    source: design/gdd/color-resource-definition.md
+    referenced_by:
+      - design/gdd/color-resource-definition.md
+    value: '["fuel", "gear", "ore"]'
+    unit: string_constants
+    notes: "资源层字符串标识符权威定义（全小写英文）。全项目统一使用此字符串作为资源 key，不使用枚举整数值或中文名。下游 #9/#10/#11/#15/#25 实现时须与此值精确对齐（区分大小写）。"
+    added: 2026-04-24
+    revised: ""
+
+  - name: COLOR_ACTIVATION_MVP
+    status: active
+    source: design/gdd/color-resource-definition.md
+    referenced_by:
+      - design/gdd/color-resource-definition.md
+    value: "{BLUE: true, RED: true, GOLD: false}"
+    unit: activation_map
+    notes: "MVP 构建阶段颜色激活状态。下游 #9（颜色资源生成）生成方块颜色前须查询此表，不得自行硬编码。Vertical Slice 阶段 GOLD 变为 true；激活状态粒度为构建阶段，不是关卡级。"
+    added: 2026-04-24
     revised: ""
 
   - name: CLEARING_ANIM_DURATION
