@@ -1,2 +1,2 @@
-- [云海航路 UX 评审 — 已识别的核心缺口](project_yuhai_ux_gaps.md) — 2026-04-22 GDD #6 对抗评审，4 个 Blocking（GAME_OVER 规格、消除预览、视觉跳变、认知负担）
+- [云海航路 UX 评审 — 已识别的核心缺口](project_yuhai_ux_gaps.md) — GDD #6（2026-04-22）+ 输入系统（2026-04-28）+ 候选区 GDD（2026-04-28）共 9 Blocking、4 Recommended、4 Advisory
 - [游戏项目平台约束 — 云海航路](project_platform_constraints.md) — 触控、375-430px、44dp 触摸目标、Pillar 1/3，所有 UX 设计的硬性基线

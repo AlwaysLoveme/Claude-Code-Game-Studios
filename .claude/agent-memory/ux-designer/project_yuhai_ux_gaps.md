@@ -1,6 +1,6 @@
 ---
 name: 云海航路 UX 评审 — 已识别的核心缺口
-description: 2026-04-22 对 GDD #6 方块放置与消除进行对抗性 UX 评审，识别出 4 个 Blocking 和 1 个 Advisory 问题
+description: 多次对抗性 UX 评审汇总：GDD #6 方块放置与消除（2026-04-22）、输入处理系统（2026-04-28）、候选区 GDD（2026-04-28）共 9 Blocking、4 Recommended、4 Advisory
 type: project
 ---
 
@@ -31,8 +31,77 @@ type: project
 
 **B4（升级自 Advisory）— DRAGGING 认知负担核心是无消除预览，与 B2 同根。**
 
-## Advisory 问题
+## Advisory 问题（GDD #6）
 
 **A1 — 候选区 1.3× 规格不完整（布局溢出风险）**
 在 iPhone SE（375px）上，宽形状（4-5 列）以 1.3× 展示可能溢出单个 Slot 分配宽度（125dp）。
 建议：将固定 1.3× 改为自适应公式：min(1.3 × cell_size, slot_available_width / shape_cols, slot_available_height / shape_rows)。
+
+---
+
+## 输入处理系统 GDD 评审（2026-04-28）
+
+### Blocking 问题
+
+**IB1 — 边缘取消无预警，且与 iPhone SE 棋盘最左列存在几何冲突风险**
+CANCEL_EDGE_MARGIN=20dp，iPhone SE 居中棋盘左边缘距屏幕仅 27.5dp，缓冲仅 7.5dp。玩家不知道边缘是"危险区"，第一次意外取消会被误认为 bug。Block Blast 用户心理模型是"松手在棋盘外=取消"而非"靠近边缘=取消"。
+最低要求：① 进入取消区前 1 帧视觉/震动预警；② GDD 写明棋盘左边缘与 CANCEL_EDGE_MARGIN 之间必须保证 ≥15dp 缓冲；③ 新手引导说明此行为。
+
+**IB2 — 多点触控触发 IDLE 后无恢复反馈，且未定义形状去向**
+第二根手指误触后系统静默进入 IDLE，主手指继续移动但形状不动，玩家感知为"卡顿"而非"需要完全松手"。GDD 未定义被中断的形状是回到候选区还是就地消失。
+最低要求：① 多点触控切换 IDLE 时触发可见反馈（形状弹回动画+震动）；② 明确形状去向；③ 建议改为"后到手指忽略"策略，主手指持续控制。
+
+### Recommended 问题
+
+**IR1 — 视觉层信号时序未文档化，Pillar 1（≤1帧）无结构性保证**
+InputHandler 发射信号 → BlockPlacementController 响应 → 视觉更新，若消费方使用 CONNECT_DEFERRED 或 _physics_process，≤1帧承诺静默失效且无测试捕获。
+建议：在信号规格中写明消费方必须使用同步连接，且在 _process 或同帧调用链中响应。
+
+**IR2 — touch_drag_move(-1,-1) 责任转移缺少消费方最低行为规格**
+GDD 仅说"消费方负责处理"，未定义收到(-1,-1)时 Ghost 的正确行为。最可能故障：Ghost 卡在最后有效格子，手指与形状视觉分离。
+建议：规格补充"收到(-1,-1)时 Ghost 跟随 screen_pos（信号需补充该参数）且清除棋盘高亮"。
+
+**IR3 — 候选区至棋盘拖拽跨度约 333-367px（iPhone SE），拇指伸展达到非舒适区**
+棋盘上半区落点要求拇指伸展至屏幕上方 35-50%，超出 Steven Hoober 单手拇指舒适弧线范围。
+建议：与 game-designer 确认棋盘纵向位置的精确规格，InputHandler grid 坐标映射需对位正确的物理布局。
+
+### Advisory 问题（输入系统）
+
+**IA1 — CANCEL_EDGE_MARGIN 上限 40dp 在 iPhone SE 上不安全**
+40dp margin 会使棋盘最左约 1.5 列变为取消触发区。文档需补充约束公式：max_margin = (screen_width - grid_width) / 2 - grid_cell_size。
+
+**IA2 — 取消后形状回弹时序无规格**
+touch_drag_end(-1,-1) 发射后，消费方的回弹动画延迟未定义。建议：取消后 2 帧内候选区必须可见该形状。
+
+**IA3 — 大屏右手拇指向左侧棋盘列拖拽是 IB1 的高风险路径**
+iPhone Pro Max 430px 单手操作时，拇指横跨 320px 不稳定性增加。验收标准需加：在 430px 布局下，最左列有效操作区与 CANCEL_EDGE_MARGIN 之间缓冲 ≥10dp。
+
+---
+
+## 候选区 GDD 评审（2026-04-28）
+
+### Blocking 问题
+
+**CB1 — Alpha DIMMED ~0.3 无精确锚定值，WCAG 对比度在动态背景下无法验证**
+`~` 符号导致实现者自由取 0.25-0.35。候选区紧靠棋盘，背景色动态变化，alpha 0.3 在浅色背景下对比度低于 WCAG SC 1.4.11 要求的 3:1。触摸屏环境光进一步降低可辨识度。
+最低要求：① 将 `~0.3` 改为精确值（建议 0.35）；② 增加验收标准：DIMMED 状态下对比度 ≥ 3:1（需指定候选区底色或要求实现者测量确认）；③ 增加除 alpha 外的辅助状态指示（槽位边框虚化或缩小动画），避免仅依赖颜色透明度传达状态。
+
+**CB2 — "手指在候选区上方"热区未定义，棋盘与候选区间距区域行为静默**
+R8 Step 2 和 Step 4 均引用"手指在候选区上方"，但未定义判定边界。视觉边界与感知边界存在 5-8dp 偏差（手指遮挡）。棋盘与候选区之间 ≥16px 间距区域归属完全静默，与 InputHandler IR2（(-1,-1) Ghost 行为）叠加为多系统未规定状态。
+最低要求：① 定义"候选区热区"为视觉边界向上扩展 8dp；② 明确间距区域归属（建议归入候选区热区）；③ 配合 IR2 修复，touch_drag_move(-1,-1) 时附带 screen_pos 供候选区判断。
+
+**CB3 — OQ-2 "推荐 1:1" 与 input-handler 1.3× 矛盾，40dp 格子下 1:1 违反 44dp 最低要求**
+iPhone SE 居中布局棋盘格子约 40dp，1:1 方案槽位 = 40dp，直接低于 44dp 最低触摸目标要求。OQ-2 未关闭但两文档规格冲突，实现者无权威单一来源。
+最低要求：① 将 OQ-2 表述改为 max(棋盘格子尺寸×1.3, 44dp)；② OQ-2 关闭时同步更新候选区 GDD；③ UI Requirements 明确 44dp 为硬性约束，缩放系数服从此约束。
+
+### Recommended 问题
+
+**CR1 — REFRESHING 状态触摸静默失效，无反馈，逐槽解锁策略未考虑**
+3 个槽位依次刷新（最后一个到 0.31s），期间触摸无响应但候选区外观与 NORMAL 一致。超过 Nielsen 0.1s 反馈阈值。玩家意图在放置时即已形成，REFRESHING 期间触摸是高频行为。R8 状态机未覆盖 REFRESHING 状态的交互行为。
+建议：① 逐槽位解锁（每个槽位动画完成即可交互）；② 若保持全量阻断，补充轻触觉反馈；③ 与 game-designer 对齐输入缓冲策略（REFRESHING 期间记录触摸，结束后触发）；④ 将 REFRESHING 交互行为补入 R8 状态机规格。
+
+### Advisory 问题（候选区 GDD）
+
+**CA1 — UI Requirements 两处引用错误/过时**
+① `参考 #5 输入处理系统 R3.1` 应为 R1.2（R3.1 是 screen_to_grid 签名，与 MOUSE_FILTER_IGNORE 无关）；② "供 InputHandler 的 source_slot 参数使用"——source_slot 已从 input-handler Approved 版本中移除。两处错误降低文档权威性，实现者可能忽略相关规格。
+修复：① 将 R3.1 改为 R1.2；② 删除 source_slot 描述；③ GDD 文档头增加版本依赖声明，防止跨文档接口变更未同步。

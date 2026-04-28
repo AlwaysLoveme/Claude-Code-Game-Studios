@@ -1,5 +1,19 @@
 # Review Log — 输入处理系统 (Input Handler)
 
+## Review — 2026-04-28 — Verdict: APPROVED（第 3 次，精益复核）
+Scope signal: M
+Specialists: lean（单人分析，无专项代理）
+Blocking items: 5 处过时引用 | Recommended: 0
+Summary: B6（source_slot 移除）遗漏的 5 处过时引用全部修复：R7.1 _slot_rects→_pending_init_params；Interactions 表移除 set_candidate_slot_rect()；两处下游表 source_slot 注释更正；E5 替换为 reset() 中途 _pending_init_params 清空边界场景。前 8 条 Blocking 全部已验证通过。文档内部无矛盾，升级为 Approved。
+Prior verdict resolved: Yes — 第 3 次复核，5 处残留过时引用 → APPROVED (2026-04-28)
+
+## Review — 2026-04-28 — Verdict: NEEDS REVISION → Revised
+Scope signal: M
+Specialists: game-designer, systems-designer, qa-lead, ux-designer, godot-gdscript-specialist, performance-analyst, creative-director
+Blocking items: 8 | Recommended: 9+
+Summary: 8 个 Blocking 全部修复：AC-14 参数顺序颠倒（修正）；AC-19 Godot 3 yield 语法（改为 Array 同步断言）；AC-04b 新增右下角精确边界测试；DisplayServer 坐标系不一致（新增 viewport 逻辑像素转换函数说明，所有单位统一为 logical px）；source_slot 从 touch_drag_start 移除（BlockPlacementController 自行做 hit-test，OQ-2 裁定完成）；新增 touch_drag_interrupted 信号 + R4.6「完全松手」判定步骤明确化；InputHandler 挂载位置明确为 GameScene 直接子节点；Dependencies 新增 Pillar 1 信号消费时序契约段落。
+Prior verdict resolved: Yes — 第 2 次评审，NEEDS REVISION → Revised (2026-04-28)
+
 ## Review — 2026-04-27 — Verdict: NEEDS REVISION → Revised
 Scope signal: M
 Specialists: game-designer, systems-designer, ux-designer, qa-lead, creative-director

@@ -1,5 +1,12 @@
 # 候选区 (Candidate Area) — Review Log
 
+## Review — 2026-04-28 — Verdict: NEEDS REVISION → Revised
+Scope signal: M
+Specialists: game-designer, systems-designer, ux-designer, qa-lead, godot-gdscript-specialist, creative-director
+Blocking items: 8 | Recommended: 0
+Summary: 第2次全量评审发现8条Blocking：source_slot 同步（B1）；R3/R4 同帧冲突（B2，creative-director裁定 R3 不执行）；REFRESHING 退出条件（B3，数据完成即退出）；缺失1.3×缩放依据（B4，creative-director裁定）；缺少 BoardState 强依赖（B5）；READY 不变量过严（B6）；Array[ShapeData] 不能持 null（B7，改为 Array[Variant]）；board_cleared 信号内存泄漏（B8，新增 _exit_tree disconnect）。8 条全部当场修复，升级为 Revised，待 /design-review 全量重审确认。
+Prior verdict resolved: Yes — 第1次评审 NEEDS REVISION → 第2次评审已全部修复，等待重审 (2026-04-28)
+
 ## Review — 2026-04-27 — Verdict: NEEDS REVISION → Revised
 Scope signal: M
 Specialists: game-designer, systems-designer, ux-designer, qa-lead, creative-director
