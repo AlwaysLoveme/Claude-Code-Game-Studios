@@ -23,7 +23,7 @@
 | 4 | 关卡配置数据 | Core | MVP | **Approved** | design/gdd/level-config-data.md | 无 |
 | 5 | 输入处理系统 | Core | MVP | **Approved** | design/gdd/input-handler.md | 无 |
 | 6 | 方块放置与消除 | Gameplay | MVP | **Approved** | design/gdd/block-placement-elimination.md | 棋盘状态管理, 方块形状库, 输入处理系统 |
-| 7 | 方块候选区 | Gameplay | MVP | **In Review（第2次评审 — Revised）** | design/gdd/candidate-area.md | 方块形状库, 输入处理系统, 棋盘状态管理 |
+| 7 | 方块候选区 | Gameplay | MVP | **Approved**（5 次评审累计 32 Blocking 全部修复；2026-04-29 第 5 次修订验证 APPROVED）| design/gdd/candidate-area.md | 方块形状库, 输入处理系统, 棋盘状态管理 |
 | 8 | 棋盘满/软失败 | Gameplay | MVP | Not Started | — | 棋盘状态管理 |
 | 9 | 颜色资源生成 | Gameplay | MVP | Not Started | — | 颜色/资源类型定义, 方块放置与消除 |
 | 10 | 资源计数追踪 ★ | Gameplay | MVP | Not Started | — | 颜色资源生成 |

@@ -1,10 +1,11 @@
 # Story 001: CellState 类型定义
 
 > **Epic**: 棋盘状态管理
-> **Status**: Ready
+> **Status**: **Implemented**（2026-04-30 — 实施 + 测试代码就绪；GdUnit4 addon 安装后可运行验证）
 > **Layer**: Foundation
 > **Type**: Logic
-> **Manifest Version**: 无（control-manifest.md 尚未创建，遵循 architecture.md 原则）
+> **Manifest Version**: 2026-04-29（dev-story 时由 lean 模式自动升级）
+> **Implementation**: src/core/board_state/cell_state.gd + tests/unit/board_state/cell_state_test.gd
 
 ## Context
 
@@ -99,7 +100,7 @@ func _init(p_occupied: bool = false, p_color: CellColor = CellColor.NONE) -> voi
 **Story Type**: Logic
 **Required evidence**: `tests/unit/board_state/cell_state_test.gd` — 必须存在且通过
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created（2026-04-30）— `tests/unit/board_state/cell_state_test.gd`（46 行，4 测试函数 AC-type-1~4 全覆盖）— **运行验证待 GdUnit4 addon 安装**
 
 ---
 

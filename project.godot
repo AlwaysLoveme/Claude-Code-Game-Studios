@@ -1,0 +1,39 @@
+; Engine configuration file.
+; Generated for 云海航路 (Cloud Sea Route) — Godot 4.6 Pre-Production project skeleton.
+; See docs/engine-reference/godot/VERSION.md for engine pinning rationale.
+
+config_version=5
+
+[application]
+
+config/name="云海航路 (Cloud Sea Route)"
+config/description="Block Blast 式方块消除 + 资源收集 + 云海航行叙事的移动端游戏。"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+; 移动端竖屏；安全区由 DisplayServer.get_display_safe_area() 处理（ADR-0004）
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/size/mode=0
+window/handheld/orientation=1
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+; ADR-0003 Compatibility 渲染器 + 移动端触控（technical-preferences.md）
+common/drop_mouse_on_gui_input_disabled=true
+theme/default_theme_scale=1.0
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+; ADR-0003: Compatibility 渲染器（OpenGL 3.3 / GLES3）— 中端 Android 60fps 稳定
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0

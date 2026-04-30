@@ -24,10 +24,18 @@
 #
 # STATUS VALUES: active | deprecated | superseded-by: TR-[system]-NNN
 
-version: 2
-last_updated: "2026-04-22"
-last_reviewed: "2026-04-22"
-review_note: "/architecture-review 2026-04-22 — 32 条全部确认 active，无新增，无废弃"
+version: 3
+last_updated: "2026-04-29"
+last_reviewed: "2026-04-29"
+review_note: |
+  /architecture-review 2026-04-29 — 候选区 #7 APPROVED 后全局重审。
+  变更：
+    - TR-place-004 标记 superseded-by TR-candidate-001（候选区职责迁移至 #7 GDD）
+    - TR-place-022 新增（board_cleared 信号源由 #6 emit）
+    - TR-place-023 新增（R3.4 执行顺序契约）
+    - 新增 5 个系统的 TR：#2 shape (10) / #3 color (10) / #4 level (12) / #5 input (12) / #7 candidate (15)
+    - 旧 32 项 GAP 缩减：8 → 2（TR-place-007 仍归 #9；TR-place-006 部分覆盖）
+  BLOCKING：3 项（ADR-0006 接口签名 + ADR-0005 状态机 + ADR-0005 执行顺序）见 architecture-review-2026-04-29.md
 
 requirements:
 
@@ -152,8 +160,9 @@ requirements:
     gdd: design/gdd/block-placement-elimination.md
     requirement: "CANDIDATE_SLOT_COUNT=3 候选 Slot 管理，每个 Slot 有 Empty/non-Empty 状态"
     created: 2026-04-22
-    revised: ""
-    status: active
+    revised: 2026-04-29
+    status: "superseded-by: TR-candidate-001"
+    deprecation_note: "候选区职责从 #6 GDD 迁移至 #7 candidate-area.md（Approved 2026-04-29）；候选区状态机/数据结构/E9/R8/AC-21~23 等全部由 #7 拥有。本 TR 保留以防 story 历史引用，但已不指向 #6 实现。"
 
   - id: TR-place-005
     system: block-placement-elimination
@@ -286,7 +295,506 @@ requirements:
   - id: TR-place-021
     system: block-placement-elimination
     gdd: design/gdd/block-placement-elimination.md
-    requirement: "本系统不直接持有下游系统引用；所有跨系统通信通过 Godot 信号实现"
+    requirement: "本系统不直接持有下游系统引用；所有跨系统通信通过 Godot 信号实现（candidate_area 为依赖注入例外，反向回调仍走信号）"
     created: 2026-04-22
+    revised: 2026-04-29
+    status: active
+
+  - id: TR-place-022
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "board_cleared 信号由本系统在 R3.4 step (d) emit（非 #1 BoardState）；接收方为 #7 候选区；同帧时序：在 slot_consumed 之后 emit（R3.4.1 契约）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-place-023
+    system: block-placement-elimination
+    gdd: design/gdd/block-placement-elimination.md
+    requirement: "R3.4 执行顺序硬序：(a)写入棋盘 → (b)candidate_area.consume(slot_index) → (c)消除检测 → (d)board_cleared emit (if occupied_count==0)；状态机进入 AWAITING_CANDIDATE_REFRESH 等待 candidate_area_refreshed 回执"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  # ─── #2 方块形状库 (shape) ────────────────────────────────────────────────
+
+  - id: TR-shape-001
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "ShapeLibrary 持有 10 种 Polyomino（格数分布：1/2/2/3/3/4/4/4/4/4）；形状坐标内部存储为 PackedVector2Array，返回前转换为 Array[Vector2i]"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-002
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "颜色权重使用无类型 Dictionary（key=int，value=float）；禁用 typed Dictionary 规避 .tres 反序列化 enum key 类型降级"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-003
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "get_shapes(count: int, fill_rate: float = 0.0) -> Array[ShapeData]；fill_rate ∈ [0.0, 1.0]，越界值钳制 + push_error；count < 0 返回 [] + push_error"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-004
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "形状大小权重使用 smoothstep：s(f) = f² × (3-2f)；w_large = 1.0 + 3.0×(1-s(f))；w_medium = 1.0 + 2.0×s(4f(1-f))；w_small = 1.0 + 3.0×s(f)"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-005
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "fill_rate=0.0 时（空棋盘）：大形状 66.7% / 中 16.7% / 小 16.7%（鼓励快速铺满，有意设计）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-006
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "颜色独立抽取；权重表空或全非正数则保留旧权重 + push_error；NONE(0) key 静默忽略"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-007
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "返回值副本保护：每个 ShapeData.cells 为新建数组；调用方修改不影响形状池内部数据"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-008
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "GOLD 颜色 MVP 阶段透传：若权重表包含 GOLD 则可出现；拦截由关卡加载器负责（权重表不含 GOLD key）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-009
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "RNG 确定性：固定 seed 后连续调用 get_shapes(3) 结果不同（状态推进）；两实例同 seed 首次调用结果相同；set_rng_seed(seed) 测试接口"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-shape-010
+    system: shape-library
+    gdd: design/gdd/shape-library.md
+    requirement: "set_color_weights(weights: Dictionary) 接口；ShapeLibrary 只存储最后一次设置；归一化由内部完成（weights[c] / sum）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  # ─── #3 颜色/资源类型定义 (color) ───────────────────────────────────────
+
+  - id: TR-color-001
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "ColorResourceDefinition 实现为 class_name ColorResourceDefinition extends RefCounted；颜色→资源映射使用 match 语句而非 Dictionary（防止运行时修改 + 编译期穷举）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-002
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "资源 key 必须使用 StringName 类型（&\"fuel\" / &\"gear\" / &\"ore\"）以获得 O(1) 指针比较；全项目统一引用"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-003
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "resolve_resource() 不检查激活状态；下游必须先调用 is_color_active() 再触发资源事件（职责分离）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-004
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "阶段默认激活集：Tutorial={BLUE} / MVP={BLUE,RED} / VS={BLUE,RED,GOLD}；关卡加载器调用 set_stage() 注入"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-005
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "关卡级颜色覆盖接口 set_level_active_colors() 仅在当前关卡生命周期内有效；关卡结束必须调用 clear_level_override()"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-006
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "LevelManager 关卡卸载流程必须显式调用 clear_level_override()；否则下一关继承上一关覆盖状态（跨系统契约）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-007
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "set_stage_for_testing() 仅供 GUT 调用；测试 teardown 须恢复 Stage.MVP 以确保测试隔离"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-008
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "resolve_resource(NONE) 在 Debug 构建触发 assert(false)；Release 构建返回 &\"\" 不崩溃；越界输入返回 &\"\" + push_error"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-009
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "色彩层（CellColor 枚举）和资源层（fuel/gear/ore）必须分离；跨层引用必须经过本系统映射"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-color-010
+    system: color-resource-definition
+    gdd: design/gdd/color-resource-definition.md
+    requirement: "中文显示名（燃料/齿轮/矿石）为权威定义；HUD 必须使用本名"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  # ─── #4 关卡配置数据 (level) ─────────────────────────────────────────────
+
+  - id: TR-level-001
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "关卡配置存储为 .tres Resource 文件（LevelConfig），不使用 JSON；关卡加载器在反序列化后必须执行 F1 验证规则"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-002
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "配额值为目标资源量（≥0），至少一个非零；全零配置无胜负条件，加载方须报错拒绝"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-003
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "颜色权重使用 PackedFloat32Array（4 元素，索引对应 [NONE, BLUE, RED, GOLD]）；加载器须转换为 Dictionary 后传给 ShapeLibrary"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-004
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "配额颜色必须激活：若配额中非零的资源对应颜色未在当前 stage 激活集中（如 MVP 不能有 quota_ore > 0），加载方须报错"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-005
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "棋盘尺寸为 0 时继承全局默认值（8×8）；负数尺寸报错；超大尺寸（>20）仅警告不中止"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-006
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "stage 字段（Stage 枚举）决定默认激活颜色集；关卡加载器须调用 ColorResourceDefinition.set_stage() 传入此值"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-007
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "配额总量上限检查：若 quota_fuel + quota_gear + quota_ore > board_area × 0.8 则警告（但继续加载，设计师可能有意）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-008
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "关卡 ID 在同一 AreaConfig 内必须唯一；重复 ID 报错拒绝加载"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-009
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "AreaConfig.levels 不能为空；空数组报错拒绝加载"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-010
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "node_type 字段（StringName）枚举值：&\"quota\" / &\"tutorial\" / &\"treasure\" / &\"boss\"；未知值默认 &\"quota\" + 警告"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-011
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "颜色权重含负数时跳过 + 警告；所有有效索引（1,2,3）均非正时退化为全零（使用默认权重）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-level-012
+    system: level-config-data
+    gdd: design/gdd/level-config-data.md
+    requirement: "难度估算辅助公式 T_clear ≈ Q_total / (cells_per_clear × avg_color_ratio)；MVP 参考值：新手 5-10、标准 15-35 次消除"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  # ─── #5 输入处理系统 (input) ─────────────────────────────────────────────
+
+  - id: TR-input-001
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "InputHandler 必须挂载于 GameScene 直接子节点（不在 CanvasLayer / SubViewport）；使用 _unhandled_input 接收触控；GameScene 在 _ready() 末尾调用 initialize()"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-002
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "初始化前 _is_initialized=false；所有触控静默忽略；initialize() 可重复调用，参数变更时重算 _cell_size_x/y 和 _cancel_rect"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-003
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "拖拽中重新 initialize()：新参数存入 _pending_init_params，在 touch_drag_end 后应用（防止拖拽中坐标跳变）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-004
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "screen_to_grid(screen_pos) -> Vector2i(col, row)：col 对应列，row 对应行；越界返回 (-1, -1)"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-005
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "边缘取消使用 DisplayServer.get_display_safe_area() 转换为视口逻辑像素；手指滑出 _cancel_rect emit touch_drag_end(grid_pos=(-1,-1))"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-006
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "F2 必须使用 _get_safe_area_in_viewport_coords() 进行坐标转换（screen px → viewport logical px）；否则 DPI≥2 设备上边缘检测失效"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-007
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "多点触控：仅追踪第一根手指；其他手指静默忽略；追踪手指松开时其他手指仍在屏幕则发射 touch_drag_interrupted(&\"multi_touch\")"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-008
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "信号定义：touch_drag_start(finger_id, grid_pos) / touch_drag_move(finger_id, grid_pos) / touch_drag_end(finger_id, grid_pos) / touch_drag_interrupted(reason: StringName)；MVP 不含 source_slot 参数"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-009
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "同帧 ScreenTouch + ScreenDrag：touch_drag_start 必须先于 touch_drag_move 发射；GDScript 单线程执行保证顺序"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-010
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "候选区 Slot 必须设置 mouse_filter = MOUSE_FILTER_IGNORE；否则 Control 节点消费事件导致 _unhandled_input 无法接收"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-011
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "CANCEL_EDGE_MARGIN_PX 旋钮（默认 20 logical px，安全范围 10-40）以视口逻辑像素单位定义；与 touch 坐标系一致"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-input-012
+    system: input-handler
+    gdd: design/gdd/input-handler.md
+    requirement: "取消矩形最小尺寸 min_w/min_h=80 logical px；窄屏保护：grow(-N) 产生负尺寸时使用最小值居中放置"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  # ─── #7 方块候选区 (candidate) ───────────────────────────────────────────
+
+  - id: TR-candidate-001
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "CANDIDATE_SLOT_COUNT=3（registry 锁定值）；槽位水平排列于棋盘下方；每个槽位容纳一个 ShapeData 实例（替代 TR-place-004）"
+    created: 2026-04-29
+    revised: ""
+    status: active
+    supersedes: TR-place-004
+
+  - id: TR-candidate-002
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "初始填充：调用 ShapeLibrary.get_shapes(count=CANDIDATE_SLOT_COUNT, fill_rate=0.0) 获取 3 个形状；按返回顺序填入 Slot[0..2]"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-003
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "consume(slot_index) R3 步骤：(1) _slots[slot_index]=null → (2) emit slot_consumed → (3) _pending_supplements 入队 → call_deferred(_resolve_pending_supplements) → (4) 同帧 board_cleared 来则 _pending_supplements.clear() → (5) 帧末执行残余补位"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-004
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "_pending_supplements: Dictionary[int, bool]（key=slot_index）；选 Dictionary 而非 Array 是为了幂等性；帧末 _resolve_pending_supplements 后必须清空"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-005
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "_get_fill_rate() = board_state.get_occupied_count() / (get_width() * get_height())；total<=0 返回 0.0；board_state 通过 @export 注入"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-006
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "R3.5 同帧时序契约 4 项：C1 slot_consumed 早于 board_cleared / C2 board_cleared 仅在 occupied_count==0 时 emit / C3 _on_board_cleared 同步清空 _pending_supplements / C4 _resolve_pending_supplements 仅 call_deferred 路径调用"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-007
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "R4 全量刷新：监听 #6 emit 的 board_cleared 信号；assert(is_zero_approx(_get_fill_rate()))；调用 get_shapes(3, current_fill_rate)；emit candidate_area_refreshed(RefreshReason.BOARD_CLEARED)"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-008
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "R4 步骤 1：终止当前 R3 补位 Tween（tween.kill()）让位 R4 全量淡入；避免新旧形状叠加"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-009
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "_slots: Array[Variant]（合法包含 null）；is_slot_empty(i) 实现为 _slots[i]==null；不维护独立 is_empty 布尔字段"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-010
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "公开接口：get_shape_at(slot_index) -> ShapeData / is_slot_empty(slot_index) -> bool / get_all_shapes() -> Array[ShapeData] 返回副本 / consume(slot_index) / reset()"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-011
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "测试钩子接口：_get_dim_tween_for_test / _get_supplement_tween / _get_pending_supplements_for_test（返回副本）；OS.is_debug_build() 下可用，Release 可移除"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-012
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "R7 空池 fail-safe：get_shapes 返回空时进入 READY 状态（不卡 INITIALIZING）；push_warning + 空槽合法存在；不触发 Game Over；不阻塞 R4 全量刷新"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-013
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "R8 拖拽视觉 4 阶段：touch start (alpha 1.0→0.3, 80ms EASE_OUT) / drag (DIMMED 不变) / 放置 (DIMMED→EMPTY 瞬间) / 取消 (alpha 0.3→1.0, 80ms EASE_OUT)；幽灵 1.0× 起始缩放（与棋盘格同尺寸），无尺寸过渡"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-014
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "状态机 4 态：INITIALIZING / READY（允许空槽）/ REFRESHING / DESTROYED；R7 不死锁约束：退出条件是流程结束而非全槽满"
+    created: 2026-04-29
+    revised: ""
+    status: active
+
+  - id: TR-candidate-015
+    system: candidate-area
+    gdd: design/gdd/candidate-area.md
+    requirement: "信号：slot_consumed(slot_index: int) / candidate_area_refreshed(reason: RefreshReason) / initialized；RefreshReason enum { BOARD_CLEARED }；_exit_tree() 显式 disconnect block_placement_controller.board_cleared"
+    created: 2026-04-29
     revised: ""
     status: active

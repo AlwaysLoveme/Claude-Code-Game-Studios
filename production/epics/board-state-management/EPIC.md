@@ -1,10 +1,11 @@
 # Epic: 棋盘状态管理
 
 > **Layer**: Foundation
-> **GDD**: design/gdd/board-state-management.md
+> **GDD**: design/gdd/board-state-management.md（**Approved**）
 > **Architecture Module**: BoardState (Resource) + CellState (class_name)
 > **Status**: Ready
 > **Stories**: 8 stories created
+> **Manifest Version**: 2026-04-29（Stories 引用此版本；`/story-readiness` 验证一致性）
 
 ## Overview
 
@@ -32,7 +33,9 @@
 | TR-board-010 | board_changed 信号在任何格写入后发射 | ❌ No ADR |
 | TR-board-011 | 默认尺寸 8×8，支持配置范围 GRID_WIDTH 6-10 / GRID_HEIGHT 6-12 | ❌ No ADR |
 
-> **注意**：TR-board-004~008、010、011 无专属 ADR，但均在 Approved GDD 中有明确规格，Story 可直接引用 GDD 条目，不阻塞实现。
+> **注意**：TR-board-004~008、010、011 无专属 ADR，但均在 Approved GDD 中有明确规格 + Manifest Version 2026-04-29 已展开实现层规则（详见 `docs/architecture/control-manifest.md` Foundation Layer "BoardState（数据层）"节），Story 直接引用 GDD + control-manifest 条目，不阻塞实现。
+>
+> **2026-04-29 修订**：TR-board-010 已升级覆盖 — `signal board_changed(changed_cells: Array[Vector2i])` 类型化签名见 ADR-0001 line 91。
 
 ## Definition of Done
 

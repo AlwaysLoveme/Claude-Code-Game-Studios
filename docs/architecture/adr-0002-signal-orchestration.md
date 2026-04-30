@@ -1,10 +1,10 @@
 # ADR-0002: Scene-Level Signal Orchestration (GameScene as Wire-up Orchestrator)
 
 ## Status
-Accepted
+Accepted（2026-04-22 — minor in-place revision 2026-04-29：候选区连线 + Signal Emission Ordering Contracts）
 
 ## Date
-2026-04-22
+2026-04-22（原始）/ 2026-04-29（候选区 GDD #7 第 3 次评审 Step 4 同步修订）
 
 ## Engine Compatibility
 
@@ -78,6 +78,7 @@ extends Node2D
 @onready var game_hud: GameHUD = %GameHUD
 @onready var victory_ceremony: VictoryCeremony = %VictoryCeremony
 @onready var save_load: SaveLoad = %SaveLoad
+@onready var candidate_area: CandidateArea = %CandidateArea  # 2026-04-29 新增（候选区 #7）
 
 func _ready() -> void:
     _initialize_systems()
@@ -103,6 +104,16 @@ func _wire_signals() -> void:
         elimination_feedback.on_game_over_animation)
     block_ctrl.game_over_screen_requested.connect(game_hud.on_game_over)
 
+    # Core ↔ Candidate Area（2026-04-29 新增 — 候选区 #7 双向连线）
+    # 注意 1：candidate_area 与 block_ctrl 之间的方法调用（block_ctrl.candidate_area.consume()）
+    #        通过 _initialize_systems() 阶段的依赖注入完成，不在此处连线
+    # 注意 2：信号 emission 顺序由 BlockPlacementController 内部 emit 顺序保证（见下方 Signal Emission Ordering Contracts），
+    #        connect 顺序不影响运行时 emit 顺序
+    block_ctrl.board_cleared.connect(candidate_area.on_board_cleared)
+    candidate_area.candidate_area_refreshed.connect(block_ctrl.on_candidate_area_refreshed)
+    # candidate_area.slot_consumed 当前无外部消费方（候选区内部已使用）；
+    # 若 #15 GameHUD 需 slot_consumed 做槽位高亮反馈，可在此处追加 connect
+
     # Feature → Feature
     resource_gen.resources_generated.connect(resource_tracker.add_resources)
     resource_tracker.resource_updated.connect(quota_system.check_quota)
@@ -116,6 +127,44 @@ func _wire_signals() -> void:
     victory_condition.level_completed.connect(victory_ceremony.play)
     victory_condition.level_completed.connect(save_load.save_progress)
 ```
+
+### Signal Emission Ordering Contracts（2026-04-29 新增）
+
+**问题背景**：本 ADR 的"GameScene 集中编排"模式仅约束 `connect` 时机和位置，**不约束信号在运行时的 emit 顺序**。但部分跨系统协议（特别是同帧多信号广播）依赖 emit 顺序——若发射方反序，下游会观察到错误的中间状态。这类约束必须在 ADR 层显式记录，因为它无法仅靠"GameScene 编排"满足。
+
+**约束 1 — `slot_consumed` 必须先于 `board_cleared`（同帧）**
+
+| 信号 | 发射方 | 同帧时序 | 消费方依赖此顺序的理由 |
+|------|--------|---------|----------------------|
+| `slot_consumed(slot_index)` | CandidateArea（由 BlockPlacementController 调用 `consume()` 驱动）| **第一** | 候选区 R3 逐槽补位流程在 `slot_consumed` 中触发，使用 `call_deferred` 推迟最终补位决定 |
+| `board_cleared` | BlockPlacementController | **紧随其后** | 候选区收到 `board_cleared` 时设置标志位令 R3 推迟的补位**不再执行**，由 R4 全量刷新接管；若反序 emit，候选区会在 R4 完成后再补 1 个形状到已被覆盖的槽位 |
+
+**实现位置**：BlockPlacementController.R3.4 step (b) → step (d) 的执行顺序保证。具体见 `design/gdd/block-placement-elimination.md` R3.4.1 节。
+
+**约束 2 — `block_placed` 必须先于 `cells_cleared`（同帧，已存在的隐式约束）**
+
+| 信号 | 发射方 | 同帧时序 |
+|------|--------|---------|
+| `block_placed(position, color)` | BlockPlacementController（R3.4 step a 写入棋盘后）| **第一** |
+| `cells_cleared(cleared_cells, ...)` | BlockPlacementController（R4 消除结算后）| **紧随其后** |
+
+**实现位置**：R3.4 → R4 的步骤顺序自然保证；本 ADR 显式记录以防未来重构破坏。
+
+**契约违约的检测**：
+
+```gdscript
+# 集成测试中可使用 GUT signal_watcher 验证 emit 顺序
+func test_slot_consumed_emitted_before_board_cleared() -> void:
+    var emit_log: Array[String] = []
+    candidate_area.slot_consumed.connect(func(_idx): emit_log.append("slot_consumed"))
+    block_ctrl.board_cleared.connect(func(): emit_log.append("board_cleared"))
+    # 触发会同时 emit 两个信号的放置
+    _trigger_clearing_placement()
+    assert_eq(emit_log[0], "slot_consumed", "slot_consumed must emit first")
+    assert_eq(emit_log[1], "board_cleared", "board_cleared must emit second")
+```
+
+**与 connect 顺序的关系**：Godot 信号广播给监听者的顺序由 `connect` 顺序决定（先 connect 先调用），但**不同信号之间的 emit 顺序仅由发射方代码顺序决定**。本节约束的是**不同信号的 emit 时序**，与 connect 顺序无关。
 
 ### 信号命名约定
 
@@ -180,9 +229,13 @@ func on_cells_cleared(cleared_cells: Array[Dictionary]) -> void
 
 | GDD 系统 | 需求 ID | 需求 | 本 ADR 如何满足 |
 |---------|--------|------|--------------|
-| block-placement-elimination.md | TR-place-021 | 本系统不直接持有下游系统引用，所有通信通过 Godot 信号 | GameScene 编排模式确保 BlockPlacementController 只发射信号，不持有消费方引用 |
+| block-placement-elimination.md | TR-place-021 | 本系统不直接持有下游系统引用，所有通信通过 Godot 信号 | GameScene 编排模式确保 BlockPlacementController 只发射信号，不持有消费方引用（candidate_area 是例外——通过依赖注入持有以调用 `consume()`，但消费侧反向回调仍走信号）|
 | block-placement-elimination.md | TR-place-013 | elimination_occurred 信号结构 | Key Interfaces 定义了信号签名和对应消费方连线 |
 | block-placement-elimination.md | TR-place-014~016 | cells_cleared / block_placed / game_over_* 信号 | _wire_signals() 中全部明确连线 |
+| block-placement-elimination.md | R3.4.1（2026-04-29 新增）| slot_consumed 必须先于 board_cleared 同帧 emit | Signal Emission Ordering Contracts 节约束 1 |
+| block-placement-elimination.md | R6.4 board_cleared（2026-04-29 新增）| board_cleared 信号由 #6 发射，接收方为 #7 候选区 | _wire_signals 中 `block_ctrl.board_cleared.connect(candidate_area.on_board_cleared)` |
+| candidate-area.md（#7）| R4 全量刷新事件驱动 | 候选区监听 board_cleared 触发 R4 | _wire_signals 候选区双向连线 |
+| candidate-area.md（#7）| R3.5 同帧时序契约 | slot_consumed/board_cleared 同帧顺序 | Signal Emission Ordering Contracts 节约束 1 |
 
 ## Performance Implications
 

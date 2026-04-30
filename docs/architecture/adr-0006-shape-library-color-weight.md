@@ -1,10 +1,10 @@
 # ADR-0006: Shape Library & Color Weight Architecture
 
 ## Status
-Accepted
+Accepted（2026-04-22 — minor in-place revision 2026-04-29 a：Traceability 追加 #7 R3/R4 — minor in-place revision 2026-04-29 b：Decision Key Interfaces 接口签名补 fill_rate 参数 + 形状大小权重 smoothstep 公式归属）
 
 ## Date
-2026-04-22
+2026-04-22（原始）/ 2026-04-29 a（候选区 GDD #7 第 3 次评审 Step 5 同步修订）/ 2026-04-29 b（/architecture-review BLOCKING-1 修复）
 
 ## Engine Compatibility
 
@@ -130,13 +130,28 @@ func set_color_weights(weights: Dictionary) -> void:
     _color_weights = weights
 
 ## 公开接口：获取 count 个随机形状（含颜色）
-func get_shapes(count: int) -> Array[ShapeData]:
+## fill_rate: 棋盘当前占用率 ∈ [0.0, 1.0]，越界值钳制 + push_error
+##   - 用于驱动形状大小权重 smoothstep 曲线（详见 #2 shape-library.md F1）
+##   - 默认 0.0（适用于 initialize 阶段空棋盘；候选区 R3/R4 调用时显式传入 _get_fill_rate()）
+##   - count < 0 返回 [] + push_error
+## 接口签名（2026-04-29 b BLOCKING-1 修订）：先前签名 get_shapes(count: int) 漏参数，与 #7 R3/R4
+## 调用约定（candidate_area.get_shapes(1, fill_rate) / get_shapes(3, fill_rate)）+ shape-library
+## TR-shape-003 不一致；本次修复对齐
+func get_shapes(count: int, fill_rate: float = 0.0) -> Array[ShapeData]:
+    if count < 0:
+        push_error("ShapeLibrary.get_shapes: count must be >= 0, got %d" % count)
+        return []
     if _shape_pool.is_empty():
         push_error("ShapeLibrary.get_shapes: 形状池为空")
         return []
+    ## 钳制 fill_rate 到 [0.0, 1.0]
+    var f: float = clamp(fill_rate, 0.0, 1.0)
+    if f != fill_rate:
+        push_error("ShapeLibrary.get_shapes: fill_rate=%f out of [0,1], clamped to %f" % [fill_rate, f])
     var result: Array[ShapeData] = []
     for i in count:
-        var raw_cells: PackedVector2Array = _pick_random_shape()
+        ## 形状选择按 fill_rate 加权（见 #2 GDD F1 smoothstep 公式）
+        var raw_cells: PackedVector2Array = _pick_random_shape_weighted(f)
         var cells: Array[Vector2i] = []
         for v in raw_cells:
             cells.append(Vector2i(int(v.x), int(v.y)))
@@ -148,7 +163,24 @@ func get_shapes(count: int) -> Array[ShapeData]:
 func set_rng_seed(seed: int) -> void:
     _rng.seed = seed
 
-## 内部：随机选取形状（返回 PackedVector2Array 副本）
+## 内部：fill_rate 加权随机选取形状（返回 PackedVector2Array 副本）
+## 形状大小权重公式（#2 GDD F1 smoothstep）：
+##   s(f) = f² × (3 - 2f)
+##   w_large  = 1.0 + 3.0 × (1 - s(f))   小 f → 大形状高权
+##   w_medium = 1.0 + 2.0 × s(4f(1-f))   中 f → 中形状高权
+##   w_small  = 1.0 + 3.0 × s(f)         大 f → 小形状高权
+## 形状池按 cells.size() 分桶：large={4,5格}, medium={3格}, small={1,2格}
+func _pick_random_shape_weighted(fill_rate: float) -> PackedVector2Array:
+    var s: float = fill_rate * fill_rate * (3.0 - 2.0 * fill_rate)
+    var s_mid: float = (4.0 * fill_rate * (1.0 - fill_rate))
+    s_mid = s_mid * s_mid * (3.0 - 2.0 * s_mid)
+    var w_large: float  = 1.0 + 3.0 * (1.0 - s)
+    var w_medium: float = 1.0 + 2.0 * s_mid
+    var w_small: float  = 1.0 + 3.0 * s
+    ## 权重投掷（详细桶选择 + 桶内均匀随机详见 #2 GDD F1 + ADR-0006 #2 implementation 节）
+    return _pick_shape_in_weighted_bucket(w_large, w_medium, w_small)
+
+## 内部：兼容性别名（保留无 fill_rate 路径的均匀随机；测试可用）
 func _pick_random_shape() -> PackedVector2Array:
     var idx: int = _rng.randi_range(0, _shape_pool.size() - 1)
     return _shape_pool[idx].duplicate()  # PackedArray.duplicate() 返回值副本
@@ -246,7 +278,10 @@ class_name LevelConfig extends Resource
 | GDD 系统 | 需求 ID | 需求 | 本 ADR 如何满足 |
 |---------|--------|------|--------------|
 | block-placement-elimination.md | TR-place-018 | MVP 颜色池 BLUE/RED（各 0.5）；GOLD Vertical Slice 引入；方块形状库必须提供 set_color_weights 接口 | _color_weights 默认 {BLUE:0.5, RED:0.5}；set_color_weights() 接口明确定义；权重协议文档描述 GOLD 引入路径 |
-| block-placement-elimination.md | TR-place-004（部分）| 候选区 3 Slot 刷新时调用 get_shapes(3) | get_shapes(count) 接口签名与 #6 GDD R2.4 完全匹配 |
+| candidate-area.md（#7）| R3 逐槽补位 + R4 全量刷新（2026-04-29 修订）| 候选区 R3 每次消耗调用 `get_shapes(1, fill_rate)`；R4 棋盘清空时调用 `get_shapes(3, fill_rate)` | get_shapes(count, fill_rate) 接口签名支持 count ∈ {1, 3}；fill_rate 由候选区 `_get_fill_rate()` 在调用时刻计算 |
+| shape-library.md（#2）| TR-shape-003 | get_shapes(count, fill_rate=0.0) 接口；fill_rate 越界钳制 + push_error；count<0 返回 [] + push_error | 2026-04-29 b 修订后 Decision 节 line 133-145 接口签名补 fill_rate 参数；clamp 行为与 push_error 实现明确定义 |
+| shape-library.md（#2）| TR-shape-004 / TR-shape-005 | 形状大小权重 smoothstep：s(f)=f²(3-2f)；w_large=1.0+3.0(1-s)；w_medium=1.0+2.0·s(4f(1-f))；w_small=1.0+3.0s；fill_rate=0 时 大66.7%/中16.7%/小16.7% | 2026-04-29 b 修订后 _pick_random_shape_weighted(fill_rate) 内联 smoothstep 公式实现 |
+| block-placement-elimination.md | （刷新策略已转移至 #7）| #6 不再持有候选区刷新策略，仅通过 `candidate_area.consume()` 驱动 R3 + emit `board_cleared` 触发 R4 | 接口契约不变；先前对 "#6 R2.4 刷新时调用 get_shapes(3)" 的引用已废弃（#6 R2.4 修订为引用 #7 R3/R4）|
 
 ## Performance Implications
 

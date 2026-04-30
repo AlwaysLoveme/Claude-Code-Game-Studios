@@ -110,8 +110,11 @@
 | 方块放置与消除（#6）| `set_cell`（写）、`get_cell` / `get_row` / `get_column`（读）、`clear_cells`（消除）| 核心使用方 |
 | 棋盘满/软失败（#8）| `is_row_full` / `is_column_full`（行列满检测），消费契约待 #8 GDD 设计时确认 | 检测全行/列占用 |
 | 游戏主 HUD（#15）| `get_occupied_count()`（读），`get_width()` × `get_height()` 作为 fill_rate 分母 | fill_rate 显示 |
+| 方块候选区（#7）| `get_occupied_count()` / `get_width()` / `get_height()`（读，用于 `_get_fill_rate()` 计算）| 候选区通过 `@export` 注入 BoardState 引用做纯查询；**不监听本系统信号**（本系统不发射信号 — R3.5）|
 
-> **跨 GDD 对齐注意**：下游 GDD #6 中的 `color: Color|null` 符号已被本 GDD 重新定义为 `CellColor` 枚举整数（R1.2）。`color=null` 的语义由 `CellColor.NONE` 取代。架构阶段同步修订 #6 GDD 符号。
+> **跨 GDD 对齐注意 1**：下游 GDD #6 中的 `color: Color|null` 符号已被本 GDD 重新定义为 `CellColor` 枚举整数（R1.2）。`color=null` 的语义由 `CellColor.NONE` 取代。架构阶段同步修订 #6 GDD 符号。
+
+> **跨 GDD 对齐注意 2 — `board_cleared` 信号反向声明**（2026-04-29 候选区 GDD #7 第 3 次评审 Step 3 同步）：`board_cleared` 信号**不由 BoardState 发射**——本系统遵循 R3.5 纯数据层定位（不发射信号、不产生游戏事件、不持有逻辑状态），与 ADR-0001（BoardState as Resource）一致。`board_cleared` 由 **#6 BlockPlacementController** 在放置结算流程末尾判定 `get_occupied_count() == 0` 时 emit（详见 #6 GDD R3.4 step (d) + R6.4 信号扩展表）。候选区（#7）作为信号监听方触发 R4 全量刷新。本节追加此声明以防止未来开发者误以为应在 BoardState 添加 `board_cleared` 信号。
 
 ---
 
@@ -281,3 +284,4 @@ memory_bytes = GRID_WIDTH × GRID_HEIGHT × sizeof(CellState)
 1. **GRID_WIDTH/GRID_HEIGHT 常量归属**：本 GDD 定义为权威值（存储为私有字段 `_width`/`_height`，通过 `get_width()`/`get_height()` 对外暴露），下游 #6 GDD 通过依赖注入访问，不重复定义。架构阶段创建 ADR 确认依赖注入模式。
 2. **`sizeof(CellState)` 实测值**：F3 使用约 200 字节估算。在目标设备（中端 Android）上原型阶段需实测 GDScript RefCounted 开销；若 > 500 字节考虑改用 `PackedByteArray` 重构。
 3. ✅ **已决策 — CellColor 枚举归属（2026-04-21）**：`CellColor` 枚举定义在 `CellState` 类内部（`class_name CellState extends RefCounted`），调用方通过 `CellState.CellColor.BLUE` 等路径引用，无需单独文件。此方案符合 GDScript 4.x 惯例，避免单独枚举文件的循环依赖风险。
+4. ✅ **已决策 — `board_cleared` 信号源（2026-04-29 候选区 GDD 第 3 次评审 Step 3 同步）**：本系统**不发射** `board_cleared` 信号。该信号由 #6 BlockPlacementController 在放置结算后 emit；候选区（#7）监听 #6 而非本系统。理由：本系统遵循 R3.5 纯数据层定位，添加信号违反 ADR-0001 BoardState as Resource 决策（见 Interactions 表跨 GDD 对齐注意 2）。

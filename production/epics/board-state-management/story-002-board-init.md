@@ -1,10 +1,11 @@
 # Story 002: BoardState 初始化与尺寸接口
 
 > **Epic**: 棋盘状态管理
-> **Status**: Ready
+> **Status**: **Implemented**（2026-04-30 — 实施 + 测试代码就绪；GdUnit4 addon 安装后可运行验证）
 > **Layer**: Foundation
 > **Type**: Logic
-> **Manifest Version**: 无
+> **Manifest Version**: 2026-04-29（dev-story 时由 lean 模式自动升级）
+> **Implementation**: src/core/board_state/board_state.gd + tests/unit/board_state/board_init_test.gd
 
 ## Context
 
@@ -107,7 +108,9 @@ func get_height() -> int:
 **Story Type**: Logic
 **Required evidence**: `tests/unit/board_state/board_init_test.gd` — 必须存在且通过
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created（2026-04-30）— `tests/unit/board_state/board_init_test.gd`（72 行，4 测试函数 AC-init-1/2/3 + headless 构造全覆盖）— **运行验证待 GdUnit4 addon 安装**
+
+**Implementation Note（2026-04-30）**：实施范围裁定 — Story 002 实施了 `get_cell` 和 `get_occupied_count` 的最小版本（满足 AC-init-1/3 验证），完整越界防护扩展留给 Story 005，写入 API（set_cell/clear_cells/board_changed 信号/get_row/get_column/clone）留给 Story 003+。AC-init-2 因无 set_cell 路径退化为"width/height/occupied_count 不变"验证。
 
 ---
 

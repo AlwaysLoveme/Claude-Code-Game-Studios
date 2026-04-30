@@ -1,8 +1,8 @@
 # 方块放置与消除 (Block Placement & Elimination)
 
-> **Status**: Approved
+> **Status**: Revised（2026-04-29 — 候选区 GDD #7 第 3 次评审主修订引发的 Step 2 跨文档同步：board_cleared 信号定义 + R3.4 同帧时序契约 + R2.4/R5 刷新策略对齐 + R8 形状幽灵规格 + 下游表追加 board_cleared 接收方）
 > **Author**: User + Claude Agents
-> **Last Updated**: 2026-04-22（第 4 次评审修订完成 — 跨文档评审 6 项 Blocking + B6/B7 新增问题，共 7 项全部解决）
+> **Last Updated**: 2026-04-29（Step 2 同步修订；原 Approved 状态于 2026-04-22 第 4 次评审）
 > **Implements Pillar**: 心流至上（Pillar 1）/ 每次落子都是决策（Pillar 3）/ 世界通过玩法呼吸（Pillar 2）
 > **Systems Index**: #6 — MVP | Core Layer
 > **File**: design/gdd/block-placement-elimination.md
@@ -59,10 +59,13 @@
 - R1.3 棋盘初始全空（occupied=false，color=CellState.CellColor.NONE）
 
 **R2 候选区规则**
-- R2.1 候选区同时持有 3 个 Slot（Slot 0/1/2），每个 Slot 持有一个 Polyomino（形状+颜色）
-- R2.2 初始及刷新时，从形状库随机抽取 3 个 Polyomino 分别填入 Slot 0-2（允许重复）
-- R2.3 每个 Slot 放置后变为 Empty；无法将形状放回 Slot
-- R2.4 **刷新触发**：当且仅当 3 个 Slot 全为 Empty 时，立即生成新一组 3 个形状
+- R2.1 候选区同时持有 3 个 Slot（Slot 0/1/2），每个 Slot 持有一个 Polyomino（形状+颜色）；**候选区生命周期由 #7 candidate-area.md 拥有**——本节仅描述 #6 与候选区的交互职责
+- R2.2 候选区初始填充由 #7 R2 自行执行（调用 `ShapeLibrary.get_shapes(3, 0.0)`）；本系统不参与初始填充
+- R2.3 每个 Slot 放置后由本系统调用 `candidate_area.consume(slot_index)` 通知候选区置空；无法将形状放回 Slot
+- R2.4 **刷新策略权威定义在 #7 R3/R4**（2026-04-29 修订对齐）：
+  - **R3 逐槽补位**：每次本系统调用 `candidate_area.consume(slot_index)` 后，候选区在 R3.5 时序契约保护下立即补 1 个新形状到该槽位（除非本次放置同帧触发 board_cleared，则补位推迟由 R4 接管）
+  - **R4 全量刷新**：仅在本系统 emit `board_cleared`（即本次放置导致 `BoardState.get_occupied_count() == 0`）时，候选区监听该信号执行 3 槽全量刷新
+  - **本节先前的"3 个 Slot 全为 Empty 才刷新"已废弃**——理由：先前策略与 #7 R3 逐槽补位互斥，第 3 次评审裁定 #7 为权威文档（候选区生命周期所有者）
 - R2.5 **颜色分配**：生成新形状时，每个 Polyomino 的颜色按以下规则分配：
   - **MVP 阶段**：从 {BLUE, RED} 各 1/2 概率独立随机选取；NONE 不作为候选区生成颜色。GOLD 在 Vertical Slice 阶段引入（与 game-concept.md MVP 定义对齐：MVP 仅含 2 种颜色资源）。
   - **Vertical Slice 及后续**：从 {BLUE, RED, GOLD} 按关卡级颜色权重配置选取。
@@ -73,7 +76,19 @@
 - R3.1 玩家拖拽非 Empty Slot 中的形状到棋盘目标位置
 - R3.2 **合法放置**：Polyomino 每格均在边界内 且 对应 Cell.occupied=false
 - R3.3 **非法放置**：任意格越界或 occupied=true → 形状原路返回 Slot，不执行
-- R3.4 合法放置执行顺序：(a) 写入棋盘；(b) Slot 标记 Empty；(c) 触发消除检测 R4
+- R3.4 合法放置执行顺序：(a) 写入棋盘；(b) **调用 `candidate_area.consume(slot_index)`**（候选区内部 emit `slot_consumed`，并按 #7 R3 启动逐槽补位流程，补位决定通过 `call_deferred` 推迟到信号阶段结束）；(c) 触发消除检测 R4；(d) **检查 `board_state.get_occupied_count() == 0`**——若为真，emit `board_cleared`（候选区监听此信号执行 R4 全量刷新）
+
+  **R3.4.1 — Signal Emission Ordering Contract（同帧时序契约）**：
+
+  本系统是 `slot_consumed` 与 `board_cleared` 同帧顺序的责任方（#7 R3.5 定义的契约由本系统实现层保证）：
+
+  | 信号 | emit 顺序 | 实现机制 |
+  |------|---------|---------|
+  | `slot_consumed(slot_index)` | **第一** | R3.4 step (b) 调用 `candidate_area.consume()` 内部 emit |
+  | `board_cleared` | **紧随其后**（同帧）| R3.4 step (d) 在消除结算后判定并 emit；**仅在本次放置导致棋盘清空时才 emit**（即非每次放置都 emit） |
+
+  **违约后果**：若反序 emit（先 `board_cleared` 后 `slot_consumed`），候选区会在 R4 全量刷新后再补 1 个形状到已被覆盖的槽位，导致逻辑层"刷新-覆盖"噪声且违反 #7 R3.5 契约。**本契约由 R3.4 执行顺序的**(b)早于(d)** 的硬序保证**——并由集成测试覆盖（#7 AC-22 / 本 GDD AC-14 待补，见 Acceptance Criteria）。
+- R3.5 **不持有候选区强引用**：本系统通过 `@export var candidate_area: CandidateArea` 由 GameScene 注入候选区引用；不通过场景树查找——遵循依赖注入原则（ADR-0002）。
 
 **R4 消除触发与执行**
 - R4.1 每次合法放置后立即检测全部行与列
@@ -83,9 +98,13 @@
 - R4.5 资源产出：BLUE→1 燃料，RED→1 齿轮，GOLD→1 矿石（每格各计一次）
 - R4.6 执行顺序：(a) 记录消除格颜色；(b) 重置为空；(c) 发射 `elimination_occurred` 信号；(d) 播放消除动画（**不阻塞逻辑**）
 
-**R5 候选区刷新**
-- R5.1 消除结算完成后检测：若全部 Slot Empty → 执行刷新（R2.4）
-- R5.2 若仍有非 Empty Slot → 不刷新，直接进入软失败检测 R6
+**R5 候选区刷新（权威定义在 #7 R3/R4，本节描述 #6 触发职责）**
+- R5.1 **逐槽补位**：在 R3.4 step (b) 调用 `candidate_area.consume(slot_index)` 时由 #7 R3 自行执行；本系统无需主动触发
+- R5.2 **全量刷新**：在 R3.4 step (d) 本系统 emit `board_cleared` 时由 #7 R4 监听并执行；本系统**仅 emit 信号**，不直接刷新候选区数据
+- R5.3 **进入软失败检测 R6 的时机**：
+  - 普通路径（无 board_cleared）：R3.4 step (c) 消除结算完成 → 候选区已通过 R3 完成逐槽补位 → 进入 R6 检测
+  - 棋盘清空路径（emit board_cleared）：R3.4 step (d) emit `board_cleared` 后等待候选区 emit `candidate_area_refreshed` 信号 → 进入 R6 检测（**确保 R4 全量刷新已完成才检测，避免在空候选区上误判软失败**）
+- R5.4 **本节先前"全部 Slot Empty 才刷新"已废弃**（与 R2.4 同步），刷新职责完全转移至 #7
 
 **R6 软失败检测**
 - R6.1 触发时机：(a) 合法放置后消除结算完成；(b) 候选区刷新完成后
@@ -97,10 +116,16 @@
   - (d) 动画结束后跳转 **Game Over 独立页面**（全屏覆盖）；发射 `game_over_screen_requested` 信号，由游戏主 HUD（#15）或专属 Game Over 界面接收并展示
   - (e) Game Over 页面最低规格：本局资源收集量统计显示 + **"重新开始"主按钮**（P0）。可选（Vertical Slice）："返回主菜单"次按钮
   - (f) 玩家点击"重新开始"后：发射外部 reset 指令 → 清空棋盘（全格重置为空）→ 清空候选区 → 触发候选区刷新（R2.4）→ 系统回到 IDLE 状态
-- R6.4 **信号扩展（GAME_OVER 相关）**：
+- R6.4 **信号扩展（GAME_OVER + 候选区交互）**：
   - `game_over_animation_requested`：发射给 #16，触发棋盘失败动画；无额外数据
   - `game_over_screen_requested`：发射给 #15，请求显示 Game Over 页面；携带 `resource_stats: Dictionary`（本局各色资源收集量）
-  - 本系统不直接持有 #15/#16 引用，所有通信经由 Godot 信号系统
+  - `board_cleared`（**2026-04-29 新增**，由 R3.4 step (d) 发射）：
+    - **接收方**：#7 候选区（监听此信号触发 R4 全量刷新）
+    - **触发条件**：本系统在放置结算流程末尾检查 `board_state.get_occupied_count() == 0` 为真时 emit；非每次放置都 emit，仅"本次放置导致棋盘清空"才发射
+    - **携带数据**：无（候选区收到后自行调用 `_get_fill_rate()` 计算 fill_rate=0.0）
+    - **同帧时序**：必须在 `slot_consumed`（候选区 emit）之后同帧 emit——见 R3.4.1 契约
+    - **来源决定**：信号源是本系统而非 #1 BoardState（#1 GDD R3.5 明确 BoardState 不发射信号），ADR-0001 纯数据层定位的合规实现
+  - 本系统不直接持有 #15/#16/#7 引用，所有通信经由 Godot 信号系统（`candidate_area` 是例外——通过依赖注入持有以调用 `consume()`，但消费侧的反向回调仍走信号）
 
 ### States and Transitions
 
@@ -110,9 +135,11 @@
 | DRAGGING | 形状跟随手指，棋盘高亮合法落点 |
 | PLACING | 松手后执行合法性检查与放置写入 |
 | CLEARING | 消除动画播放（逻辑已完成，视觉异步） |
-| REFRESHING | 生成新一组 3 个形状 |
+| AWAITING_CANDIDATE_REFRESH | （**2026-04-29 新增**）emit `board_cleared` 后等待 #7 候选区 emit `candidate_area_refreshed`，再进入 CHECKING_FAIL |
 | CHECKING_FAIL | 执行软失败检测 |
 | GAME_OVER | 软失败触发，输入冻结 |
+
+> **关于 REFRESHING 状态的废弃**：先前版本的 REFRESHING（"生成新一组 3 个形状"）建立在"#6 主动刷新候选区"的废弃模型上。修订后候选区刷新由 #7 自治执行（R3 逐槽补位 + R4 监听 board_cleared），#6 只是触发方。原 REFRESHING 状态拆分为：(a) 不需要等待——R3 逐槽补位为同帧操作，#6 在 R3.4 step (b) 调用后立即继续；(b) 需要等待——R4 全量刷新由 board_cleared 触发，#6 进入 `AWAITING_CANDIDATE_REFRESH` 状态等待 `candidate_area_refreshed` 信号回执后才进入 CHECKING_FAIL（避免在空候选区上误判软失败）。
 
 | 当前状态 | 触发条件 | 目标状态 |
 |----------|----------|----------|
@@ -120,12 +147,11 @@
 | DRAGGING | 松手 + 位置合法 | PLACING |
 | DRAGGING | 松手 + 位置非法 | IDLE（形状回 Slot）|
 | DRAGGING | 取消（滑出屏幕等）| IDLE（形状回 Slot）|
-| PLACING | 有行/列满足消除 | CLEARING |
-| PLACING | 无消除 + 有非 Empty Slot | CHECKING_FAIL |
-| PLACING | 无消除 + 全 Slot Empty | REFRESHING |
-| CLEARING | 仍有非 Empty Slot | CHECKING_FAIL |
-| CLEARING | 全 Slot Empty | REFRESHING |
-| REFRESHING | 新形状生成完毕 | CHECKING_FAIL |
+| PLACING | R3.4 step (b) 调用 candidate_area.consume() 完成，有行/列满足消除 | CLEARING |
+| PLACING | R3.4 完成，无消除，棋盘未清空 | CHECKING_FAIL |
+| CLEARING | 消除结算完成，棋盘**未**清空（occupied_count > 0）| CHECKING_FAIL |
+| CLEARING | 消除结算完成，棋盘**已**清空（occupied_count == 0）：emit `board_cleared` | AWAITING_CANDIDATE_REFRESH |
+| AWAITING_CANDIDATE_REFRESH | 收到 `candidate_area_refreshed(BOARD_CLEARED)` 信号 | CHECKING_FAIL |
 | CHECKING_FAIL | 存在合法放置位 | IDLE |
 | CHECKING_FAIL | 无任何合法放置位 | GAME_OVER（触发棋盘失败动画 → Game Over 页面，输入冻结）|
 | GAME_OVER | 外部 reset 指令 | IDLE |
@@ -150,8 +176,10 @@
 | `soft_fail_triggered` | （#6 自包含处理，无外部接收方；#8 职责为填满率 HUD 预警，不参与此信号链）| 无额外数据 |
 | `game_over_animation_requested` | 方块消除反馈（#16）| 无额外数据；触发棋盘失败动画 |
 | `game_over_screen_requested` | 游戏主 HUD（#15）| resource_stats: Dictionary（本局各色资源收集量）|
+| `board_cleared`（**2026-04-29 新增**）| **方块候选区（#7）** | 无额外数据；同帧顺序：在 `slot_consumed` 之后 emit（R3.4.1 契约）|
+| `slot_consumed(slot_index)` | （**经由候选区发射**，本系统不直接 emit；本系统通过 `candidate_area.consume(slot_index)` 驱动 #7 emit 此信号）| slot_index: int |
 
-所有信号均以 Godot 信号系统实现；本系统不直接持有下游系统引用。
+所有信号均以 Godot 信号系统实现；本系统不直接持有下游系统引用（`candidate_area` 是例外，见 R6.4）。
 
 ---
 
@@ -274,8 +302,14 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 
 | 系统 | 协调点 |
 |------|-------|
-| 方块候选区（#7）| 本系统消费候选区形状并通知 Slot Empty；候选区负责 UI 渲染 |
+| 方块候选区（#7）| **强双向耦合**（2026-04-29 修订对齐）：(1) 本系统通过 `@export` 持有 `candidate_area: CandidateArea` 引用，调用 `consume(slot_index)` 驱动 R3 逐槽补位；(2) 本系统 emit `board_cleared` 信号，候选区监听并执行 R4 全量刷新；(3) 同帧时序契约由本系统 R3.4.1 保证（`slot_consumed` 早于 `board_cleared`）；(4) 形状幽灵视觉规格遵守 #7 R8 跨 GDD 契约（见 Visual/Audio Requirements）|
 | 游戏主 HUD（#15）| HUD 读取棋盘填满率做视觉反馈，不直接依赖本系统信号 |
+
+**下游被依赖（依赖本系统的系统）**——补充：
+
+| 系统 | 消费内容（2026-04-29 新增）|
+|------|---------|
+| 方块候选区（#7）| `board_cleared` 信号（触发 R4 全量刷新）；同时本系统调用 `candidate_area.consume()` 驱动 R3 |
 
 ---
 
@@ -300,7 +334,20 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 **视觉需求**
 - 空格显示轻微网格线（透明度 20%，不干扰颜色方块辨认）
 - 方块颜色：BLUE = #4A9EE8（燃料蓝），RED = #E85050（齿轮红），GOLD = #F0B830（矿石金）——与 art-bible 颜色系统对齐
-- 拖拽幽灵：有效位置原色（α=0.9）；无效位置红色叠加（α=0.35）
+- **拖拽幽灵规格**（由本系统实现，**必须遵守 #7 candidate-area.md R8 定义的跨 GDD 视觉契约**）：
+
+  | 参数 | 值 | 来源 |
+  |------|---|------|
+  | 起始位置 | 触摸点（手指中心）作为幽灵锚点；幽灵几何中心对齐至触摸点 | #7 R8 |
+  | 起始 alpha | 0.85 | #7 R8 |
+  | 缩放 | **1.0×（与棋盘格子尺寸一致，非候选区 1.3×）** | #7 R8 — 拖到棋盘上时大小直接匹配落点格子 |
+  | 跟随策略 | 实时跟随触摸点（每帧 update，无平滑插值） | #7 R8 |
+  | 取消回弹 | 从当前位置 Tween 回到原 slot 几何中心，时长 **80ms**，曲线 EASE_OUT | #7 R8 — 与候选区 modulate.a 恢复同步 |
+  | 释放层 | 在拖拽控制层（CanvasLayer 或专用 Node2D）渲染，**位于候选区之上** | #7 R8 — 防止被候选区遮挡 |
+  | 有效位置叠加 | 原色（α=0.9） | 本节既定 |
+  | 无效位置叠加 | 红色叠加（α=0.35） | 本节既定 |
+
+  > **跨 GDD 契约说明**：候选区 GDD（#7）作为视觉规范所有者定义形状幽灵的尺寸/alpha/跟随/回弹规格；本 GDD 作为实现方必须遵守。先前版本仅描述"有效/无效位置 alpha"两项，已扩展至完整 #7 R8 契约。
 - 消除动画：行/列格从中心向两端消散，持续 0.25s；格消除后短暂闪白再恢复透明
 - 消除粒子：沿消除格向上喷射，颜色匹配消除格颜色，持续 0.4s（由方块消除反馈系统实现）
 
@@ -342,6 +389,9 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 | AC11 | iPhone SE 真机或 375px 宽度模拟器 | 在 iPhone SE（375px）上放置形状 | 棋盘格（约 36-40dp）和候选区形状（1.3× 放大）均可正常触控，无误触，最小触摸目标 ≥ 44×44dp。**截图存 production/qa/evidence/ac11-iphonese.png** | [手工] | P1 |
 | AC12 | 中端 Android 目标设备（或等效性能模拟器） | 60fps 下连续放置 50 次（含消除） | 逻辑层（GUT 自动化）：50 次放置状态机均正确；帧率/卡顿层（手工真机）：无掉帧（≤16.6ms/frame），软失败检测不可感知卡顿 | [混合] | P1 |
 | AC13 | **[Vertical Slice AC — MVP 阶段跳过]** 使用依赖注入绕过 BoardState 非法状态保护（#1 R1.3 在 MVP 阶段拒绝 occupied=true,color=NONE 写入），直接构造持有 NONE 色占用格的 mock BoardState | 消除包含 color=NONE 格的行/列 | `elimination_occurred` 信号的 `cleared_cells` 中，NONE 色格 color 字段值为 `CellState.CellColor.NONE`；通过 GUT mock 验证下游对此格的燃料/齿轮/矿石 yield 均为 0 | [L] | P1 |
+| AC14 | **（2026-04-29 新增）`board_cleared` 信号触发条件**：mock CandidateArea 注入；BoardState 预填至仅差最后 1 格即满（如棋盘第 7 行 col=0~7 占用，col=7 之外的格预填特定布局使本次放置后会触发 8 行 + 8 列同时全清）；Slot 0 持有可触发该消除的形状 | 放置 Slot 0 触发全棋盘消除 | (1) `block_ctrl.elimination_occurred` 已 emit；(2) `block_ctrl.board_cleared` **已 emit**（断言信号触发次数 == 1）；(3) emit 顺序断言：`slot_consumed` 早于 `board_cleared`（用 GUT signal_watcher 记录顺序）；(4) `board_state.get_occupied_count() == 0`；(5) mock CandidateArea 收到 `board_cleared` 信号 | [L] | P0 |
+| AC15 | **（2026-04-29 新增）`board_cleared` 仅在棋盘清空时 emit**：BoardState 预填非全清局面；Slot 0 持有可触发部分行/列消除（但消除后棋盘仍有占用格）的形状 | 放置 Slot 0 触发部分消除 | (1) `block_ctrl.elimination_occurred` 已 emit；(2) `block_ctrl.board_cleared` **未 emit**（断言信号未触发）；(3) `board_state.get_occupied_count() > 0`；(4) `slot_consumed` 已 emit（验证候选区补位流程仍执行）| [L] | P0 |
+| AC16 | **（2026-04-29 新增）AWAITING_CANDIDATE_REFRESH 状态正确退出**：mock CandidateArea；放置触发 `board_cleared` | 等待 `candidate_area_refreshed` 信号回执 | (1) emit `board_cleared` 后状态机进入 `AWAITING_CANDIDATE_REFRESH`；(2) 在 mock 收到信号但未回执前注入 touch_drag_start，状态机不响应（输入冻结）；(3) mock emit `candidate_area_refreshed(BOARD_CLEARED)` 后状态机进入 CHECKING_FAIL；(4) 整个流程不死锁 | [L] | P0 |
 
 ---
 
@@ -349,5 +399,7 @@ fill_rate ≥ 0.85 通常预示软失败即将触发（调优参考值，非硬�
 
 1. ~~**棋盘尺寸最终确定**~~：✅ 已解决 — #1 GDD Approved，权威值为 GRID_WIDTH=8/GRID_HEIGHT=8（可调），本文已更新为动态引用
 2. ~~**颜色分配策略**~~：✅ 已解决 — MVP 阶段 BLUE/RED 各 1/2；关卡权重接口需求已写入 R2.5，待方块形状库 GDD (#2) 实现
-3. **连消奖励是否需要倍率**：目前 combo_count 传递给颜色资源生成，是否在该系统处理倍率，或本系统直接应用倍率？（颜色资源生成 GDD 待决）
-4. **候选区形状预览尺寸**：1.3× 放大系数需原型测试验证是否足够易于触控。
+3. ~~**候选区刷新策略**~~：✅ 已解决（2026-04-29 Step 2 修订）— 本 GDD 不再持有刷新策略；权威定义在 #7 R3 逐槽补位 + R4 全量刷新（事件驱动）；本 GDD 仅在 R3.4 step (b)/(d) 触发候选区方法 / emit board_cleared
+4. ~~**`board_cleared` 信号源**~~：✅ 已解决（2026-04-29 Step 2 修订）— 本系统在 R3.4 step (d) 发射；非 #1 BoardState（#1 R3.5 纯数据层定位）
+5. **连消奖励是否需要倍率**：目前 combo_count 传递给颜色资源生成，是否在该系统处理倍率，或本系统直接应用倍率？（颜色资源生成 GDD 待决）
+6. **候选区形状预览尺寸**：1.3× 放大系数需原型测试验证是否足够易于触控（#7 GDD 已完成 44dp 验算 + 总宽度溢出验算）。

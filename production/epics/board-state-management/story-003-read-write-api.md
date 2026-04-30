@@ -1,10 +1,11 @@
 # Story 003: 读写 API 核心路径
 
 > **Epic**: 棋盘状态管理
-> **Status**: Ready
+> **Status**: **Implemented**（2026-04-30 — 实施 + 测试代码就绪；GdUnit4 addon 安装后可运行验证）
 > **Layer**: Foundation
 > **Type**: Logic
-> **Manifest Version**: 无
+> **Manifest Version**: 2026-04-29
+> **Implementation**: src/core/board_state/board_state.gd（73 → 165 行）+ tests/unit/board_state/board_read_write_test.gd（85 行）
 
 ## Context
 
@@ -135,7 +136,13 @@ func get_column(col: int) -> Array[CellState]:
 **Story Type**: Logic
 **Required evidence**: `tests/unit/board_state/board_read_write_test.gd` — 必须存在且通过
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created（2026-04-30）— `tests/unit/board_state/board_read_write_test.gd`（85 行，4 测试函数 AC-rw-1/2/3/4 全覆盖）— **运行验证待 GdUnit4 addon 安装**
+
+**Implementation Note（2026-04-30）**：
+- 提取私有方法 `_copy_cell` 实现深拷贝（DRY，与 Story 002 的 get_cell 内联深拷贝逻辑合并）
+- 新增 `signal board_changed(changed_cells: Array[Vector2i])` — ADR-0001 line 91 要求的类型化信号
+- `set_cell` 实施时同步 emit `board_changed(Array[Vector2i]([Vector2i(row, col)]))` — TR-board-010 隐式覆盖；测试中未显式断言信号 emit（留给独立 signal-focused story 或 Story 006）
+- 越界保护 `get_row`/`get_column`/`set_cell` 全部 push_error + assert(false) + Debug 中断；`get_cell` 越界保留 Story 002 的"返回 CellState.new() 占位"模式（与 GDD R3.1 不对称设计一致）
 
 ---
 

@@ -1,10 +1,10 @@
 # ADR-0005: Non-Blocking Animation Architecture (CLEARING State Pattern)
 
 ## Status
-Accepted
+Accepted（2026-04-22 — minor in-place revision 2026-04-29：状态机 REFRESHING → AWAITING_CANDIDATE_REFRESH 改名 + _execute_placement 追加 candidate_area.consume() / board_cleared emit / candidate_area_refreshed await，对齐 #6 GDD R3.4/R3.4.1 + #7 R3/R4 跨 GDD 契约）
 
 ## Date
-2026-04-22
+2026-04-22（原始）/ 2026-04-29（/architecture-review BLOCKING-2 + BLOCKING-3 修复）
 
 ## Engine Compatibility
 
@@ -21,7 +21,7 @@ Accepted
 
 | Field | Value |
 |-------|-------|
-| **Depends On** | ADR-0001（BoardState as Resource）— 状态机写入 board_state；ADR-0002（Signal Orchestration）— 状态机发射信号由 GameScene 连线 |
+| **Depends On** | ADR-0001（BoardState as Resource）— 状态机写入 board_state；ADR-0002（Signal Orchestration）— 状态机发射信号由 GameScene 连线 + Signal Emission Ordering Contracts（slot_consumed 早于 board_cleared）；ADR-0006（Shape Library）— candidate_area.consume() 链路最终触发 get_shapes(1, fill_rate) |
 | **Enables** | #5 InputHandler GDD 设计可参考状态机中的输入接受/拒绝约定 |
 | **Blocks** | Epic: 方块放置与消除 (#6) 实现；Epic: 软失败检测逻辑 |
 | **Ordering Note** | 本 ADR 必须在 BlockPlacementController 开始编码前 Accepted |
@@ -43,7 +43,7 @@ Accepted
 
 ### Requirements
 
-- 7 态状态机：IDLE / DRAGGING / PLACING / CLEARING / REFRESHING / CHECKING_FAIL / GAME_OVER
+- 7 态状态机：IDLE / DRAGGING / PLACING / CLEARING / AWAITING_CANDIDATE_REFRESH / CHECKING_FAIL / GAME_OVER（2026-04-29 修订：原 REFRESHING 改名）
 - 游戏逻辑（BoardState 写入 + 信号发射）必须同步执行，在进入 CLEARING 状态之前完成
 - CLEARING 等待期间帧循环正常运行（玩家可见动画在此期间播放）
 - 软失败检测必须在所有刷新逻辑完成后执行（不提前触发）
@@ -66,7 +66,7 @@ Accepted
   6. [同步] _change_state(CLEARING)         ← 状态机进入 CLEARING
   7. [await] get_tree().create_timer(CLEARING_ANIM_DURATION).timeout
              ← 仅状态机等待；帧循环、动画、物理继续正常运行
-  8. [同步] _post_clearing()               ← 判断 REFRESHING 或 CHECKING_FAIL
+  8. [同步] _post_clearing()               ← 进入 CHECKING_FAIL（候选区刷新由 #7 自治，无需本系统等待）
 ```
 
 ### 状态机实现
@@ -79,7 +79,9 @@ enum PlacementState {
     DRAGGING,
     PLACING,
     CLEARING,
-    REFRESHING,
+    AWAITING_CANDIDATE_REFRESH,  ## 2026-04-29 修订：原 REFRESHING 改名
+                                  ## 语义变化：从"主动刷新候选区"改为"等待 candidate_area_refreshed 信号回执"
+                                  ## 仅在 board_cleared emit 后进入；候选区 R4 全量刷新完成后退出
     CHECKING_FAIL,
     GAME_OVER
 }
@@ -108,58 +110,71 @@ func _on_touch_drag_end(finger_id: int, grid_pos: Vector2i) -> void:
     # ... 执行放置逻辑（见下方）
 ```
 
-### 放置链路（含 await 模式）
+### 放置链路（含 await 模式 + 候选区集成 — 2026-04-29 修订）
+
+**R3.4 执行顺序契约（来自 #6 GDD line 79-90 + R3.4.1 同帧时序）**：
+(a) 写入棋盘 → (b) `candidate_area.consume(slot_index)`（候选区内部 emit `slot_consumed`，并 call_deferred 入队 R3 逐槽补位）→ (c) 消除检测 + 同步发射 cells_cleared/elimination_occurred → (d) 若 `occupied_count == 0` 则 emit `board_cleared`（候选区监听后执行 R4 全量刷新）→ (e) CLEARING await → (f) post_clearing。
 
 ```gdscript
 func _execute_placement(polyomino: ShapeData, anchor: Vector2i) -> void:
-    # ── 1. 同步：写入棋盘 ──
+    # ── (a) 同步：写入棋盘 ──
     for offset in polyomino.cells:
         var pos: Vector2i = anchor + offset
         board_state.set_cell(pos.x, pos.y, CellState.new(true, polyomino.color))
-    _slot_manager.mark_empty(polyomino.slot_index)
     _change_state(PlacementState.PLACING)
+    block_placed.emit(anchor, polyomino.color)
 
-    # ── 2. 同步：消除检测 ──
+    # ── (b) 同步：通知候选区消耗（新增 — BLOCKING-3 修复）──
+    # candidate_area 通过 @export 由 GameScene 注入；调用 consume() 后候选区内部
+    # emit slot_consumed 并 call_deferred 入队 R3 逐槽补位（详见 #7 GDD R3 step 3）
+    # 必须在 (d) board_cleared emit 之前执行 — R3.4.1 同帧时序契约由本顺序保证
+    candidate_area.consume(polyomino.slot_index)
+
+    # ── (c) 同步：消除检测 ──
     var clear_rows: Array[int] = _detect_full_rows()
     var clear_cols: Array[int] = _detect_full_columns()
 
-    if clear_rows.is_empty() and clear_cols.is_empty():
-        # 无消除 → 直接进入候选区检查
-        _post_clearing()
-        return
+    var has_clearing: bool = not (clear_rows.is_empty() and clear_cols.is_empty())
+    if has_clearing:
+        # 收集消除格（颜色记录在清空前），清空棋盘格，同步发射信号
+        var cleared_cells: Array[Dictionary] = _collect_cleared_cells(clear_rows, clear_cols)
+        var combo: int = clear_rows.size() + clear_cols.size()
+        var coords: Array[Vector2i] = cleared_cells.map(func(d): return Vector2i(d.row, d.col))
+        board_state.clear_cells(coords)
+        cells_cleared.emit(cleared_cells)            # → EliminationFeedback（异步动画）
+        elimination_occurred.emit(cleared_cells, combo)  # → ResourceGenerator（资源结算）
+        _change_state(PlacementState.CLEARING)
 
-    # ── 3. 同步：收集消除格（颜色记录在清空前）──
-    var cleared_cells: Array[Dictionary] = _collect_cleared_cells(clear_rows, clear_cols)
-    var combo: int = clear_rows.size() + clear_cols.size()
+    # ── (d) 同步：判定棋盘清空 + emit board_cleared（新增 — BLOCKING-3 修复）──
+    # 仅在本次放置导致 occupied_count == 0 时 emit；同帧顺序在 slot_consumed 之后
+    # 候选区监听此信号后：(1) call _pending_supplements.clear() 取消 R3 推迟补位
+    #                    (2) 进入 REFRESHING 状态执行 R4 全量刷新 get_shapes(3, 0.0)
+    #                    (3) 完成后 emit candidate_area_refreshed
+    var board_cleared_this_frame: bool = (board_state.get_occupied_count() == 0)
+    if board_cleared_this_frame:
+        board_cleared.emit()
+        _change_state(PlacementState.AWAITING_CANDIDATE_REFRESH)
 
-    # ── 4. 同步：清空棋盘格 ──
-    var coords: Array[Vector2i] = cleared_cells.map(func(d): return Vector2i(d.row, d.col))
-    board_state.clear_cells(coords)
+    # ── (e) 非阻塞等待 — 路径分叉 ──
+    if has_clearing:
+        # CLEARING 路径：等待消除动画
+        await get_tree().create_timer(CLEARING_ANIM_DURATION).timeout
+        if not is_instance_valid(self): return
 
-    # ── 5. 同步：发射信号 ──
-    cells_cleared.emit(cleared_cells)            # → EliminationFeedback（异步动画）
-    elimination_occurred.emit(cleared_cells, combo)  # → ResourceGenerator（资源结算）
+    if board_cleared_this_frame:
+        # AWAITING_CANDIDATE_REFRESH 路径：等待候选区 R4 完成回执
+        # 避免软失败检测在空候选区上误触发（候选区刚 clear，未补位完成时无形状可检查）
+        await candidate_area.candidate_area_refreshed
+        if not is_instance_valid(self): return
 
-    # ── 6. 状态机进入 CLEARING ──
-    _change_state(PlacementState.CLEARING)
-
-    # ── 7. 非阻塞等待（帧循环继续，动画在此期间播放）──
-    await get_tree().create_timer(CLEARING_ANIM_DURATION).timeout
-
-    # ── 8. await 后安全检查（防止场景销毁后继续执行）──
-    if not is_instance_valid(self):
-        return
-
+    # ── (f) 同步：进入 CHECKING_FAIL ──
     _post_clearing()
 
 func _post_clearing() -> void:
-    if _slot_manager.all_empty():
-        _change_state(PlacementState.REFRESHING)
-        _slot_manager.refresh(shape_library)    # 同步：生成新形状
-        _change_state(PlacementState.CHECKING_FAIL)
-    else:
-        _change_state(PlacementState.CHECKING_FAIL)
-
+    # 2026-04-29 修订：移除 _slot_manager.refresh() — 候选区刷新已由 #7 自治
+    # （R3 逐槽补位 by call_deferred；R4 全量刷新 by board_cleared 监听）
+    # 本系统不再主动驱动候选区数据写入，仅通过 (b) consume() + (d) board_cleared 触发
+    _change_state(PlacementState.CHECKING_FAIL)
     await _check_soft_fail_with_delay()
 
 func _check_soft_fail_with_delay() -> void:
@@ -181,7 +196,7 @@ func _check_soft_fail_with_delay() -> void:
         game_over_screen_requested.emit(_resource_stats)
 ```
 
-### 状态转换表
+### 状态转换表（2026-04-29 修订）
 
 | 当前状态 | 触发条件 | 目标状态 |
 |----------|----------|----------|
@@ -189,14 +204,19 @@ func _check_soft_fail_with_delay() -> void:
 | DRAGGING | 松手 + 合法位置 | PLACING |
 | DRAGGING | 松手 + 非法位置 / 取消 | IDLE |
 | PLACING | 有行/列满足消除 | CLEARING |
-| PLACING | 无消除 + 非空 Slot | CHECKING_FAIL |
-| PLACING | 无消除 + 全 Slot Empty | REFRESHING |
-| CLEARING | （await 结束）非空 Slot | CHECKING_FAIL |
-| CLEARING | （await 结束）全 Slot Empty | REFRESHING |
-| REFRESHING | 新形状生成完毕 | CHECKING_FAIL |
-| CHECKING_FAIL | （await 结束）有合法放置 | IDLE |
-| CHECKING_FAIL | （await 结束）无合法放置 | GAME_OVER |
+| PLACING | 无消除，棋盘**未**清空 | CHECKING_FAIL |
+| PLACING | 无消除，棋盘**已**清空（emit board_cleared）| AWAITING_CANDIDATE_REFRESH |
+| CLEARING | （await CLEARING_ANIM 结束）棋盘**未**清空 | CHECKING_FAIL |
+| CLEARING | （await CLEARING_ANIM 结束）棋盘**已**清空（emit board_cleared）| AWAITING_CANDIDATE_REFRESH |
+| AWAITING_CANDIDATE_REFRESH | 收到 `candidate_area_refreshed(BOARD_CLEARED)` 信号 | CHECKING_FAIL |
+| CHECKING_FAIL | （await SOFT_FAIL_CHECK_DELAY 结束）有合法放置 | IDLE |
+| CHECKING_FAIL | （await SOFT_FAIL_CHECK_DELAY 结束）无合法放置 | GAME_OVER |
 | GAME_OVER | 外部 reset 指令 | IDLE |
+
+**关键变化（vs 2026-04-22 原版）**：
+- 原 `REFRESHING`（"主动刷新候选区"）已废弃，改为 `AWAITING_CANDIDATE_REFRESH`（"等待 candidate_area_refreshed 回执"）
+- 转换条件由"全 Slot Empty"改为"棋盘 occupied_count == 0"——刷新触发已从候选区状态查询改为棋盘清空事件驱动（候选区 OQ-1 方案 A）
+- 候选区 R3 逐槽补位为同帧 call_deferred 完成，**不需要本系统等待**——`_execute_placement` (b) 调用 `consume()` 后立即继续后续步骤，不进入新状态
 
 ### 输入守卫规则
 
@@ -273,9 +293,13 @@ if not is_instance_valid(self): return  # 场景已销毁，不继续执行
 | GDD 系统 | 需求 ID | 需求 | 本 ADR 如何满足 |
 |---------|--------|------|--------------|
 | block-placement-elimination.md | TR-place-009 | 软失败检测 ≤1800 次格读取；SOFT_FAIL_CHECK_DELAY=0.30s | _check_soft_fail_with_delay() 定义 await 延迟 + F3 复杂度约束 |
-| block-placement-elimination.md | TR-place-010 | 7 态状态机：IDLE/DRAGGING/PLACING/CLEARING/REFRESHING/CHECKING_FAIL/GAME_OVER | PlacementState 枚举 + 状态转换表完整定义 |
+| block-placement-elimination.md | TR-place-010 | 状态机（2026-04-29 修订：REFRESHING → AWAITING_CANDIDATE_REFRESH）| PlacementState 枚举 + 状态转换表完整定义 |
 | block-placement-elimination.md | TR-place-011 | CLEARING_ANIM_DURATION=0.25s 异步动画不阻塞逻辑 | await get_tree().create_timer() 模式 + 逻辑-视觉分离原则 |
 | block-placement-elimination.md | TR-place-006 | 放置后同帧检测全行列（通过 ADR-0001 的 get_row/get_column 接口）| 消除检测在 await 前同步执行 |
+| block-placement-elimination.md | TR-place-022 | board_cleared 信号由本系统 emit；同帧 slot_consumed 之后 | _execute_placement (d) 步骤；条件 `board_state.get_occupied_count() == 0` |
+| block-placement-elimination.md | TR-place-023 | R3.4 执行顺序契约 (a)→(b)→(c)→(d) | _execute_placement 完整顺序保证；AWAITING_CANDIDATE_REFRESH 等待 candidate_area_refreshed |
+| candidate-area.md（#7）| R3.5 同帧时序 C1 | slot_consumed 早于 board_cleared 同帧 emit | (b) 调用 consume() 内部 emit slot_consumed 在 (d) emit board_cleared 之前 — 顺序由 GDScript 单线程同步执行保证 |
+| candidate-area.md（#7）| R4 事件驱动全量刷新 | 候选区监听 board_cleared 触发 R4 | _execute_placement (d) emit board_cleared；(e) await candidate_area.candidate_area_refreshed 回执后才进入 CHECKING_FAIL |
 
 ## Performance Implications
 
