@@ -1,7 +1,7 @@
 # Story 005: 越界防护
 
 > **Epic**: 棋盘状态管理
-> **Status**: Ready
+> **Status**: **Implemented**（2026-05-07 — 测试文件就绪；GdUnit4 addon 安装后可运行验证；Debug assert 行为与 Story 004 evidence 同类，本 Story 未独立创建 evidence）
 > **Layer**: Foundation
 > **Type**: Logic
 > **Manifest Version**: 无
@@ -110,3 +110,36 @@ if row < 0 or row >= _height or col < 0 or col >= _width:
 
 - Depends on: Story 003（读写 API 基础实现）；Story 006（is_row_full/is_column_full 实现后补测 AC-bounds-5）
 - Unlocks: Story 008（clone() 的越界保护验证依赖本 Story 测试思路）
+
+---
+
+## Completion Notes
+
+**Completed**: 2026-05-07
+**Status**: Implemented（与 Stories 001-004 一致；待 GdUnit4 addon 安装后运行测试 + Debug headless 手动验证；AC-bounds-5 待 Story 006 实施完成后补测）
+**Criteria**: 4/6 自动化覆盖（AC-07/08/20/21），2/6 DEFERRED（AC-18/19 → Story 006）
+
+**Files**:
+- `tests/unit/board_state/board_bounds_test.gd` — 新建 195 行 10 个 GdUnit4 测试函数
+- `src/core/board_state/board_state.gd` — **未修改**（Story 003 已实现完整越界处理；本 Story 验证 4 个函数的越界路径完全符合 AC-07/08/20/21 不对称设计）
+
+**Implementation 验证表**（board_state.gd 越界路径全部符合）:
+| 函数 | 行号 | 越界行为 | AC 符合 |
+|---|---|---|---|
+| get_cell | 73-79 | push_error + return new()，**无 assert** | AC-07 ✓ |
+| set_cell | 98-105 | push_error + assert(false) + return | AC-08 ✓ |
+| get_row | 133-143 | push_error + assert + 全空 _width 数组 | AC-20 ✓ |
+| get_column | 160-170 | push_error + assert + 全空 _height 数组 | AC-21 ✓ |
+
+**Deviations**（均 ADVISORY，无 BLOCKING）:
+- Manifest 版本陈旧（Story "无" / 当前 2026-04-29）：本 Story 仅补测试未改生产代码，Foundation 层规则与 Story 003 实施时无冲突
+- push_error 自动化捕获缺失：与 Stories 002/003/004 同模式，项目级系统性 tech debt
+- Debug CI 风险：set_cell/get_row/get_column 测试直调含 assert(false) 路径，Debug headless 中可能中止进程；与 Story 004 同风险
+- get_row/get_column 测试 doc-comment 与"间接验证"语义存在偏差（实际为直调路径）：可在后续维护补充说明
+- Story 003 依赖状态 Implemented（非 Complete）：项目惯例
+
+**Code Review**: COMPLETE（/code-review 2026-05-07，APPROVED WITH SUGGESTIONS：4 项 NICE-TO-HAVE，无 BLOCKING；qa-tester GAPS 全部归类为 Story 004 已接受的项目级问题）
+
+**Test Evidence**:
+- 自动化（Logic 类型 BLOCKING）: `tests/unit/board_state/board_bounds_test.gd` — 文件就绪，运行待 addon
+- 手动 Debug assert 行为: 与 Story 004 evidence (`board-illegal-state-evidence.md`) 同类场景，本 Story 未独立建档

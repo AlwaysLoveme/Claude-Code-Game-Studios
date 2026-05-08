@@ -1,7 +1,7 @@
 # Story 004: 非法状态防护
 
 > **Epic**: 棋盘状态管理
-> **Status**: Ready
+> **Status**: **Implemented**（2026-05-06 — 实施 + 测试代码就绪；GdUnit4 addon 安装后可运行验证；Debug assert 行为待手动 evidence 验证）
 > **Layer**: Foundation
 > **Type**: Logic
 > **Manifest Version**: 无
@@ -101,3 +101,27 @@ func set_cell(row: int, col: int, state: CellState) -> void:
 
 - Depends on: Story 003（set_cell 基础实现完成后追加防护逻辑）
 - Unlocks: Story 007（clear_cells 涉及合法状态写入，间接依赖此防护）
+
+---
+
+## Completion Notes
+
+**Completed**: 2026-05-06
+**Status**: Implemented（与 Stories 001-003 一致；待 GdUnit4 addon 安装后运行测试 + Debug headless 手动验证）
+**Criteria**: 2/4 自动化覆盖（AC-05 + AC-06 Release 部分），2/4 DEFERRED 至手动 evidence（AC-05b + AC-06 Debug）
+
+**Files**:
+- `src/core/board_state/board_state.gd` — set_cell 102→121 行（追加 2 段非法状态守卫；不 emit board_changed）
+- `tests/unit/board_state/board_illegal_state_test.gd` — 新建 101 行 4 个 GdUnit4 测试函数
+- `production/qa/evidence/board-illegal-state-evidence.md` — Debug 手动验证 evidence 模板（PENDING）
+
+**Deviations**（均 ADVISORY，无 BLOCKING）:
+- Manifest 版本陈旧（Story 标 "无"，当前 2026-04-29），但本 Story 实现的就是 manifest 中"Never `set_cell(occupied=true, color=NONE)`"那条 Foundation Forbidden 规则本身，无新冲突
+- push_error 自动化捕获缺失：当前以"旧值保留"间接证明，与 Stories 002/003 越界路径同模式；项目层面待统一改造（建议单独 Story）
+- GdUnit4 addon 未安装：项目级 tech debt，与 Stories 001-003 一致
+
+**Code Review**: COMPLETE（/code-review 2026-05-06，APPROVED WITH SUGGESTIONS：3 项 NICE-TO-HAVE，无 BLOCKING）
+
+**Test Evidence**:
+- 自动化（Logic 类型 BLOCKING）: `tests/unit/board_state/board_illegal_state_test.gd` — 文件就绪，运行待 addon
+- 手动（Story Test Evidence 节明示）: `production/qa/evidence/board-illegal-state-evidence.md` — 模板已落地，PENDING 实际验证

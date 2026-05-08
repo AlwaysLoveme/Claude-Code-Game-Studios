@@ -191,6 +191,72 @@ Advisory 3 项 playtest 后回填
 - [x] **P1 board-state-management Story 001 Implemented**（2026-04-30）— src/core/board_state/cell_state.gd（21 行 class_name CellState extends RefCounted + 嵌套 CellColor 枚举显式整数 + 类型化字段 + ## doc comment）+ tests/unit/board_state/cell_state_test.gd（46 行 4 测试函数覆盖 AC-type-1~4）— **运行验证待 GdUnit4 addon 安装**
 - [x] **P1 board-state-management Story 002 Implemented**（2026-04-30）— src/core/board_state/board_state.gd（73 行 class_name BoardState extends Resource + initialize/get_width/get_height/get_cell/get_occupied_count + 边界检查先于索引 + 越界 push_error 占位返回）+ tests/unit/board_state/board_init_test.gd（72 行 4 测试函数覆盖 AC-init-1/2/3 + headless 构造）— **范围裁定**：get_cell 和 get_occupied_count 实施最小版本满足 AC，完整越界防护和写入 API 留给 Story 003-005
 - [x] **P1 board-state-management Story 003 Implemented**（2026-04-30）— board_state.gd 73→165 行（提取 _copy_cell + 新增 set_cell + get_row + get_column + signal board_changed 类型化）+ tests/unit/board_state/board_read_write_test.gd（85 行 4 测试函数覆盖 AC-rw-1/2/3/4）+ **TR-board-010 隐式覆盖**（set_cell emit board_changed Array[Vector2i]([Vector2i(row, col)])）
+- [x] **P1 board-state-management Story 004 Implemented**（2026-05-06）— board_state.gd 102→121 行（set_cell 越界检查后追加 2 段非法状态守卫：occupied=true+NONE 和 occupied=false+非NONE，各含 push_error + assert(false) + return；不 emit board_changed）+ tests/unit/board_state/board_illegal_state_test.gd（101 行 4 GdUnit4 测试覆盖 AC-illegal-1/2 + 内部状态未污染检查）— TR-board-007 set_cell 写入约束完整覆盖；ADR-0001 调用方约束 #2 落地
+
+## Session Extract — /story-done 2026-05-07 (Story 005)
+- Verdict: COMPLETE WITH NOTES
+- Story: production/epics/board-state-management/story-005-bounds-guard.md — 越界防护
+- Status updated: Ready → Implemented（与 Stories 001-004 一致）
+- AC 覆盖：4/6 自动化（AC-07/08/20/21）+ 2/6 DEFERRED（AC-18/19 待 Story 006）；UNTESTED=33% 在 ≤50% 阈值内不触发 BLOCKING
+- Files updated:
+  - production/epics/board-state-management/story-005-bounds-guard.md（Status + Completion Notes + 实现验证表）
+- Tech debt logged: 未新增（push_error 自动化捕获 + GdUnit4 addon 安装属项目级既有 tech debt）
+- 项目状态：board-state Epic 已实施 5/8 stories（001-005 Implemented），剩 006/007/008 Ready
+- Next recommended: /story-readiness production/epics/board-state-management/story-006-query-api.md → /dev-story Story 006（is_row_full/is_column_full + occupied_count；完成后回填 Story 005 AC-bounds-5）
+
+## Session Extract — /code-review 2026-05-07 (Story 005)
+- Targets: tests/unit/board_state/board_bounds_test.gd（生产代码未改动）
+- Verdict: APPROVED WITH SUGGESTIONS
+- godot-gdscript-specialist: PASS-WITH-NOTES（4 NICE-TO-HAVE：N1 3a/3b/4a/4b doc-comment 与"间接验证"语义偏差 / N2 3b/4b 比 3a/4a 简略 / N3 AC-bounds-2 单方向 / N4 board_read_write_test 笔误）
+- qa-tester: GAPS（push_error 全 AC 未自动化 / set_cell 越界仅 1/4 方向 / Debug CI 执行风险）—— 全部归类为 Stories 004 已接受的项目级问题
+- ADR-0001 COMPLIANT；不对称设计（get_cell 无 assert / 其他三方法有 assert）测试覆盖一致
+
+## Session Extract — /dev-story 2026-05-06 (Story 005)
+- Story: production/epics/board-state-management/story-005-bounds-guard.md — 越界防护
+- Files changed: tests/unit/board_state/board_bounds_test.gd（新建 195 行，10 测试函数）
+- board_state.gd 验证：4 个函数（get_cell/set_cell/get_row/get_column）越界路径已在 Story 003 完整实现，符合 AC-07/08/20/21 不对称设计；**未修改**
+- AC 覆盖（自动化）：AC-bounds-1（5 测试）+ AC-bounds-2（1 测试）+ AC-bounds-3（2 测试）+ AC-bounds-4（2 测试）= 10/10 AC-bounds-1~4
+- AC-bounds-5（is_row_full/is_column_full）按用户决策 DEFERRED 至 Story 006 完成后补测
+- assert 处理策略：与 Story 004 一致——get_cell 路径无 assert 直接验证；set_cell/get_row/get_column 路径含 assert，间接验证（断言副作用未发生 + 返回值结构）
+- Dependency 状态：Story 003 Implemented（项目惯例 = Done 等价），按 Story 004 同模式接受
+- Manifest Version：Story 标 "无"，与当前 2026-04-29 不一致；同 Stories 001-004 模式，未更新 Story 头部
+- Out of Scope 严守：未触及 board_state.gd / cell_state.gd / 既存 4 个测试文件 / is_row_full / is_column_full
+- Next: /code-review tests/unit/board_state/board_bounds_test.gd → /story-done Story 005 → /dev-story Story 006
+
+## Session Extract — /story-readiness 2026-05-06 (Story 005)
+- Verdict: NEEDS WORK（项目级共性问题：Estimate 缺失 + Manifest "无"，与 Stories 001-004 同模式）
+- 12/14 检查通过；ADR-0001 Accepted；TR-board-004 active；6 条 AC 完整可测
+- ADVISORY: AC-bounds-5 部分依赖 Story 006（is_row_full/is_column_full 待实现）
+- 用户决策：选项 A — 先 Story 005 部分（AC-bounds-1~4），AC-bounds-5 DEFERRED
+
+## Session Extract — /story-done 2026-05-06
+- Verdict: COMPLETE WITH NOTES
+- Story: production/epics/board-state-management/story-004-illegal-state-guard.md — 非法状态防护
+- Status updated: Ready → Implemented（与 Stories 001-003 一致风格，等待 GdUnit4 addon + Debug 手动验证）
+- Files updated:
+  - production/epics/board-state-management/story-004-illegal-state-guard.md（Status + Completion Notes）
+  - production/qa/evidence/board-illegal-state-evidence.md（新建 Debug 手动验证 evidence 模板，PENDING）
+- AC 覆盖：2/4 自动化 + 2/4 DEFERRED 手动；UNTESTED=50% 但属预设 DEFERRED 不触发 BLOCKING 升级
+- Tech debt logged: 项目级（GdUnit4 addon 安装、push_error 自动化捕获方案）— 已存在于 active.md 历史
+- Next recommended: /story-readiness production/epics/board-state-management/story-005-bounds-guard.md → /dev-story Story 005（越界防护补全）
+
+## Session Extract — /code-review 2026-05-06
+- Targets: src/core/board_state/board_state.gd + tests/unit/board_state/board_illegal_state_test.gd
+- Verdict: APPROVED WITH SUGGESTIONS
+- godot-gdscript-specialist: PASS-WITH-NOTES（3 NICE-TO-HAVE：N1 Array 字面量写法 / N2 doc-comment EC6 缩写 / N3 CI Debug 模式风险提示）
+- qa-tester: GAPS（push_error 未自动化捕获 + evidence 文档缺失 + 合法正路径回归测试缺失，全 ADVISORY 不阻塞）
+- ADR Compliance: COMPLIANT（ADR-0001 Decision 节全部满足）
+- Standards: 6/6 通过；Architecture/SOLID/Game-Specific 全 CLEAN
+
+## Session Extract — /dev-story 2026-05-06
+- Story 004: production/epics/board-state-management/story-004-illegal-state-guard.md — 非法状态防护 ✅ Implemented
+- Files changed: src/core/board_state/board_state.gd（set_cell + doc-comment）, tests/unit/board_state/board_illegal_state_test.gd（新建）
+- Tests written: board_illegal_state_test.gd（4 GdUnit4 测试，AC-illegal-1/2 自动化 + 内部污染检查）；运行待 GdUnit4 addon 安装
+- Manifest Version：Story 标注"无"，与当前 manifest 2026-04-29 不一致；本 Story 实现内容恰好就是 manifest 中"Never set_cell(occupied=true, color=NONE)"那条 Foundation Forbidden 规则，无新冲突，未更新 Story 头部
+- AC 自动化覆盖：AC-05 + AC-06（Release 拒绝写入 + 旧值保留）；AC-05b + AC-06 Debug assert 部分留待手动验证（production/qa/evidence/board-illegal-state-evidence.md，由 /story-done 触发收集）
+- CI 风险：Godot Debug headless 中 assert(false) 会中止进程；与 Story 003 越界 assert 已存在的同一风险一致；Release 模板运行时无影响
+- Out of Scope 严守：未触及 Story 005 越界路径、Story 003 合法路径、cell_state.gd、其他测试文件
+- Next: /code-review src/core/board_state/board_state.gd tests/unit/board_state/board_illegal_state_test.gd → /story-done 该 story → /dev-story Story 005（越界防护补全）
 
 ## Session Extract — /dev-story 2026-04-30
 - Story 001: production/epics/board-state-management/story-001-cell-state-type.md — CellState 类型定义 ✅ Implemented

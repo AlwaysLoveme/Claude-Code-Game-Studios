@@ -84,7 +84,12 @@ func get_cell(row: int, col: int) -> CellState:
 ##
 ## 写入副本防止外部持有内部引用；越界时记录 push_error、Debug 构建触发 assert(false)，
 ## 保留旧值不变。成功写入后 emit board_changed，通知监听者格坐标。
-## Story 004 将补充 occupied=true + color=NONE 的非法状态检查（EC6）。
+##
+## MVP 阶段非法状态（EC6，AC-05/AC-06）：
+##   - occupied=true  + color=NONE  → 拒绝写入，push_error，assert(false)，return
+##   - occupied=false + color≠NONE  → 拒绝写入，push_error，assert(false)，return
+## 命中非法状态时不 emit board_changed；旧值保持不变。
+## 注意：Vertical Slice 引入障碍格时，occupied=true + color=NONE 防护须修改。
 ##
 ## 参数：
 ##   row   — 行索引，合法范围 [0, height-1]
@@ -97,6 +102,20 @@ func set_cell(row: int, col: int, state: CellState) -> void:
 			% [row, col, _height, _width]
 		)
 		assert(false, "BoardState.set_cell: 越界写入")
+		return
+	if state.occupied and state.color == CellState.CellColor.NONE:
+		push_error(
+			"BoardState.set_cell 非法: occupied=true, color=NONE 在 MVP 阶段非法 (%d, %d)" \
+			% [row, col]
+		)
+		assert(false, "BoardState.set_cell: occupied=true + color=NONE 非法组合")
+		return
+	if not state.occupied and state.color != CellState.CellColor.NONE:
+		push_error(
+			"BoardState.set_cell 非法: occupied=false 但 color≠NONE (%d, %d)" \
+			% [row, col]
+		)
+		assert(false, "BoardState.set_cell: occupied=false + color≠NONE 非法组合")
 		return
 	_cells[row * _width + col] = _copy_cell(state)
 	board_changed.emit(Array[Vector2i]([Vector2i(row, col)]))
