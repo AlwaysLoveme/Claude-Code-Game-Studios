@@ -37,3 +37,8 @@ pointing/emulate_touch_from_mouse=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
+
+[editor_plugins]
+
+; GdUnit4 测试框架（本地装在 prototypes 下，主项目通过 symlink 接入）
+enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg")

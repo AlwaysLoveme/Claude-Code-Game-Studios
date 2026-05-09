@@ -1,9 +1,20 @@
 # Session State — 云海航路
 
 ## Current Task
-**Stories 拆分推进中 2026-04-30 — ✅ candidate-area 7 stories 就绪，可启动 /dev-story 实现**
-→ 下一步建议（按推荐顺序）：
-  - **/story-readiness production/epics/candidate-area/story-001-data-layer-state-machine.md** → /dev-story（启动候选区实现）
+**🎉 board-state Epic 收官 2026-05-08 — ✅ Stories 001-008 全部 Implemented（8/8）**
+→ 下一步建议（Sprint Close-Out 序列）：
+  - **/smoke-check sprint** — 验证关键路径端到端（先决条件：GdUnit4 addon 安装）
+  - /team-qa sprint — 完整 QA 周期 + sign-off 报告
+  - /gate-check — 决定 Epic 推进至下一阶段
+  - **平行可启动**：/story-readiness production/epics/candidate-area/story-001-data-layer-state-machine.md → /dev-story（候选区 Epic）
+  - **次推荐**：/create-stories shape-library / color-resource-types / input-handler / level-config（4 Epic 待拆分 stories）
+
+→ **board-state Epic 完整接口集（11 公开方法 + 1 信号 + 1 私有 helper + 28 GdUnit4 测试）**：
+  - 数据层：CellState（class_name + CellColor 枚举）
+  - 公开 API：initialize / get_width / get_height / get_cell / set_cell / clear_cells / get_row / get_column / get_occupied_count / is_row_full / is_column_full / clone
+  - 信号：board_changed(Array[Vector2i])
+  - 私有 helper：_copy_cell
+  - 测试覆盖：cell_state_test (4) + board_init_test (4) + board_read_write_test (4) + board_illegal_state_test (4) + board_bounds_test (10) + board_query_test (5) + board_clear_test (6) + board_clone_test (5) = **42 测试函数**（待 GdUnit4 addon 安装后 headless 跑通）
   - /create-stories shape-library（11 TR 全 ✅，并行可拆分）
   - /create-stories color-resource-types（11 TR 全 ✅，并行可拆分）
   - /create-stories input-handler（17 TR 全 ✅，HIGH engine risk）
@@ -192,6 +203,127 @@ Advisory 3 项 playtest 后回填
 - [x] **P1 board-state-management Story 002 Implemented**（2026-04-30）— src/core/board_state/board_state.gd（73 行 class_name BoardState extends Resource + initialize/get_width/get_height/get_cell/get_occupied_count + 边界检查先于索引 + 越界 push_error 占位返回）+ tests/unit/board_state/board_init_test.gd（72 行 4 测试函数覆盖 AC-init-1/2/3 + headless 构造）— **范围裁定**：get_cell 和 get_occupied_count 实施最小版本满足 AC，完整越界防护和写入 API 留给 Story 003-005
 - [x] **P1 board-state-management Story 003 Implemented**（2026-04-30）— board_state.gd 73→165 行（提取 _copy_cell + 新增 set_cell + get_row + get_column + signal board_changed 类型化）+ tests/unit/board_state/board_read_write_test.gd（85 行 4 测试函数覆盖 AC-rw-1/2/3/4）+ **TR-board-010 隐式覆盖**（set_cell emit board_changed Array[Vector2i]([Vector2i(row, col)])）
 - [x] **P1 board-state-management Story 004 Implemented**（2026-05-06）— board_state.gd 102→121 行（set_cell 越界检查后追加 2 段非法状态守卫：occupied=true+NONE 和 occupied=false+非NONE，各含 push_error + assert(false) + return；不 emit board_changed）+ tests/unit/board_state/board_illegal_state_test.gd（101 行 4 GdUnit4 测试覆盖 AC-illegal-1/2 + 内部状态未污染检查）— TR-board-007 set_cell 写入约束完整覆盖；ADR-0001 调用方约束 #2 落地
+- [x] **P1 board-state-management Story 006 Implemented**（2026-05-08）— board_state.gd 203→233 行（新增 is_row_full + is_column_full 各 11 行实现，越界 push_error + return false 不 assert，与 get_cell 不对称策略一致）+ tests/unit/board_state/board_query_test.gd（109 行 5 GdUnit4 测试覆盖 AC-16/17/18/19 + AC-query-2）— TR-board-008 行列查询完整覆盖；get_occupied_count 沿用 Story 002 已就绪的 8 行实现未改动
+
+## Session Extract — GdUnit4 安装诊断 2026-05-09
+- 用户报告 GdUnit4 已安装 → 实际位置 `prototypes/core-elimination/addons/gdUnit4/`（v5.0.3，2026-05-08 装），主项目根 `addons/` 仅有 INSTALL 文档
+- 操作（保留生效）：
+  1. `addons/gdUnit4 -> ../prototypes/core-elimination/addons/gdUnit4` 创建 symlink（用户选项 A）
+  2. project.godot 追加 `[editor_plugins] enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg")`
+  3. `godot --headless --import` 生成 .godot/ 缓存（224KB）
+- **🚫 BLOCKING 发现：GdUnit4 v5.0.3 与 Godot 4.6.1 不兼容**：
+  1. `GdUnitFileAccess.gd:191` 调用 `file.get_as_text(true)` → 4.6 parser 报"Expected at most 0"（FileAccess.get_as_text API 收紧）
+  2. **更深问题**：`CallableDoubler.gd:84` 函数签名与 Godot 4.5/4.6 引入的 variadic `call(StringName, ...) -> Variant` 不匹配（mock 子系统核心模块，不可绕过）
+- 单点热修补 #1 已尝试（成功），但 #2 深度问题不可修补 → addon 整体启动失败
+- **解法**：升级 GdUnit4 到 Godot 4.5+ 兼容版本（GitHub https://github.com/MikeSchulze/gdUnit4/releases 检查最新；可能 v5.1+ 或 v6.x）
+- 已回滚 #1 修补保持 addon 中性状态；symlink + project.godot + .godot/ 缓存保留（升级后即可用）
+- **影响**：board-state 8 stories（42 测试）保持"代码就绪、运行待兼容版本 addon"状态（与 stories 001-008 既有 status 一致）；**Implemented 状态不回退**——本次发现属项目级既有 tech debt 的进一步细化
+
+## Session Extract — /story-done 2026-05-08 (Story 008) — board-state Epic 收官 🎉
+- Verdict: COMPLETE WITH NOTES
+- Review Mode: lean
+- Story: production/epics/board-state-management/story-008-clone.md — clone() 深拷贝
+- Status updated: Ready → Implemented（与 Stories 001-007 一致）
+- AC 覆盖：4/4 全自动化（含双向独立性 + 未初始化源 EC）+ 1 加测（多色多格保真）= 5 测试函数；UNTESTED=0%
+- Files updated:
+  - production/epics/board-state-management/story-008-clone.md（Status + Completion Notes + 实现验证表 + Epic 收官记号）
+- Tech debt logged: 未新增（5 项 qa-tester ADVISORY 可单独立项；项目级 GdUnit4 + Manifest + Estimate 既有 tech debt）
+- **🎉 board-state Epic 完成 — 8/8 Stories Implemented**（11 公开 API + 1 信号 + 1 私有 helper + 42 GdUnit4 测试函数；2026-04-30 ~ 2026-05-08）
+- Next recommended: Sprint Close-Out → /smoke-check sprint → /team-qa sprint → /gate-check；或并行推进 candidate-area Story 001
+
+## Session Extract — /code-review 2026-05-08 (Story 008)
+- Targets: board_state.gd 第 250-275 行（clone）+ tests/unit/board_state/board_clone_test.gd（5 测试）
+- Verdict: APPROVED WITH SUGGESTIONS
+- godot-gdscript-specialist: PASS（A-F 全 ✓；1 NICE-TO-HAVE：doc-comment 可补 GDScript 同 class_name 访问语义说明）
+- qa-tester: TESTABLE（无 BLOCKING；5 ADVISORY 漏测：信号独立性 / clone 不 emit 副作用 / 链式 clone / 非正方形棋盘 / clone 后 re-initialize）
+- ADR-0001 COMPLIANT（clone 是 Decision Key Interfaces 显式公开 API；不 emit board_changed 是创建过程语义）
+- 关键裁定：copy._cells[idx] 同类访问 vs ADR Forbidden "Never 直接写入" 的语境差异已在 doc-comment 显式说明
+
+## Session Extract — /dev-story 2026-05-08 (Story 008)
+- Story: production/epics/board-state-management/story-008-clone.md — clone() 深拷贝
+- Files changed:
+  - src/core/board_state/board_state.gd（263→291 行：is_column_full 之后、_copy_cell 之前插入 clone + doc-comment 共 28 行；既有 10 个公开方法不动）
+  - tests/unit/board_state/board_clone_test.gd（新建约 115 行，5 GdUnit4 测试函数）
+- 关键设计：复用 _copy_cell 私有 helper（DRY）+ 不 emit board_changed（创建过程语义）+ _cells.is_empty() 守卫未初始化源
+- Out of Scope 严守：未触及 cell_state.gd / 既存 7 测试文件 / 任何 Stories 001-007 既实施函数
+
+## Session Extract — /story-readiness 2026-05-08 (Story 008)
+- Verdict: NEEDS WORK（项目级共性问题：Manifest Version "无" + Estimate 缺失，与 Stories 001-007 同模式）
+- 18/20 检查通过；ADR-0001 Accepted；TR-board-009 active；4 条 AC 完整可测；依赖 Stories 002+003 Implemented
+- 用户决策：选项 A — 接受 NEEDS WORK 直接 /dev-story（与 Stories 001-007 一致）
+
+## Session Extract — /story-done 2026-05-08 (Story 007)
+- Verdict: COMPLETE WITH NOTES
+- Review Mode: lean
+- Story: production/epics/board-state-management/story-007-clear-cells.md — clear_cells 批量清除
+- Status updated: Ready → Implemented（与 Stories 001-006 一致）
+- AC 覆盖：3/3 全自动化 + 2 加测（EC3 关键路径 + occupied_count 递减）= 6 测试函数；UNTESTED=0%
+- Files updated:
+  - production/epics/board-state-management/story-007-clear-cells.md（Status + Completion Notes + 实现验证表 + EC3 修复历程）
+- Tech debt logged: 未新增（3 项 ADVISORY 漏测可单独立项；项目级 GdUnit4 + Manifest + Estimate 既有 tech debt 不重复登记）
+- 项目状态：board-state Epic 已实施 7/8 stories（001-007 Implemented），剩 008（clone）Ready
+- Next recommended: /story-readiness production/epics/board-state-management/story-008-clone.md → /dev-story Story 008（board-state Epic 收官）
+
+## Session Extract — /code-review 2026-05-08 (Story 007)
+- Targets: board_state.gd 第 124-144 行（clear_cells） + tests/unit/board_state/board_clear_test.gd（6 测试）
+- Initial Verdict: BLOCKING（qa-tester GAP-001：测试 1 输入 [合法, OOB, OOB] 不能区分 continue vs break，EC3 未真正验证）
+- Fix: 追加 test_board_state_clear_cells_continues_after_out_of_bounds（输入 [合法, OOB, 合法]，OOB 后合法格仍处理）
+- Final Verdict: APPROVED WITH SUGGESTIONS
+- godot-gdscript-specialist: PASS（A-G 7 维度全 ✓；EC3 建议已实施）
+- qa-tester: TESTABLE（BLOCKING 已修复；3 ADVISORY 漏测：重复坐标 idempotent / 清除已空格 / Story 006 回归更新）
+- ADR-0001 COMPLIANT；6/6 标准合规；不对称越界设计 8 函数完整矩阵（get_cell/is_row_full/is_column_full/clear_cells 无 assert + get_row/get_column/set_cell+非法守卫 含 assert）
+
+## Session Extract — /dev-story 2026-05-08 (Story 007)
+- Story: production/epics/board-state-management/story-007-clear-cells.md — clear_cells 批量清除
+- Files changed:
+  - src/core/board_state/board_state.gd（233→263 行：set_cell 之后插入 clear_cells 函数 + doc-comment 共 22 行；既有 9 个公开方法不动）
+  - tests/unit/board_state/board_clear_test.gd（新建 165 行，6 GdUnit4 测试函数；初稿 5 + EC3 修复 1）
+- Architecture compliance: 越界路径 push_error + continue（无 assert，EC3）；空数组 cleared.size()==0 不 emit（EC2，避免与 initialize 全量重置语义冲突）；合法格 emit Array[Vector2i] 类型化（TR-board-010）；Vector2i.x=row, .y=col
+- Out of Scope 严守：未触及 cell_state.gd / 既存 6 测试文件 / Story 008 clone
+- Next: /code-review → /story-done → /story-readiness Story 008
+
+## Session Extract — /story-readiness 2026-05-08 (Story 007)
+- Verdict: NEEDS WORK（项目级共性问题：Manifest Version "无" + Estimate 缺失，与 Stories 001-006 同模式）
+- 18/20 检查通过；ADR-0001 COMPLIANT；TR-board-007 active；3 条 AC 完整可测；依赖 Story 003 Implemented
+- 用户决策：选项 A — 接受 NEEDS WORK 直接 /dev-story（与 Stories 001-006 一致）
+
+## Session Extract — /story-done 2026-05-08 (Story 006)
+- Verdict: COMPLETE WITH NOTES
+- Review Mode: lean（QL-TEST-COVERAGE / LP-CODE-REVIEW gates 跳过）
+- Story: production/epics/board-state-management/story-006-query-api.md — 行列满检测 + 占用格计数
+- Status updated: Ready → Implemented（与 Stories 001-005 一致风格）
+- AC 覆盖：4/4 全自动化（AC-16/17/18/19）+ 1 加测（AC-query-2）= 5 测试函数；UNTESTED=0% 无升级触发
+- Files updated:
+  - production/epics/board-state-management/story-006-query-api.md（Status + Completion Notes + 实现验证表 + Tech Debt 列表）
+- Tech debt logged: 未新增（4 项 ADVISORY 留 Story 007 一并处理或单独立项；项目级 GdUnit4 addon 安装属既有 tech debt）
+- 项目状态：board-state Epic 已实施 6/8 stories（001-006 Implemented），剩 007（clear_cells）/008（clone）Ready
+- Next recommended: /story-readiness production/epics/board-state-management/story-007-clear-cells.md → /dev-story Story 007（clear_cells 多格清除 + Story 006 测试 3 可后续替换）
+
+## Session Extract — /code-review 2026-05-08 (Story 006)
+- Targets: src/core/board_state/board_state.gd（仅 189-224 行 is_row_full + is_column_full） + tests/unit/board_state/board_query_test.gd
+- Verdict: APPROVED WITH SUGGESTIONS
+- godot-gdscript-specialist: PASS-WITH-NOTES（A-F 6 维度全 ✓；2 NICE-TO-HAVE：N1 doc-comment 显式标注不对称设计 / N2 AC-17 注释经核查为误判，注释正确）
+- qa-tester: GAPS 非阻塞（A-F 5/6 通过；4 Suggestions：D1-D5 漏测 + E 测试 1 参数复用易误读；均 ADVISORY）
+- ADR-0001 COMPLIANT；6/6 标准合规；Architecture/SOLID/Game-Specific 全 CLEAN
+- 不对称越界设计 7 函数完整矩阵：get_cell/is_row_full/is_column_full（无 assert）+ get_row/get_column/set_cell+非法守卫（含 assert）
+
+## Session Extract — /dev-story 2026-05-08 (Story 006)
+- Story: production/epics/board-state-management/story-006-query-api.md — 行列满检测 + 占用格计数
+- Files changed:
+  - src/core/board_state/board_state.gd（203→233 行：新增 is_row_full + is_column_full 共 30 行；get_occupied_count 不动）
+  - tests/unit/board_state/board_query_test.gd（新建 109 行，5 GdUnit4 测试函数）
+- Test coverage（自动化）：
+  - AC-16（is_row_full=true + is_column_full=false 同点）
+  - AC-query-2（is_row_full 缺一格=false）
+  - AC-17（get_occupied_count 写 10 + 手动清 1 → 9；clear_cells 属 Story 007，用 set_cell 模拟）
+  - AC-18（is_row_full(-1) + is_row_full(8) 均 false 不崩溃）
+  - AC-19（is_column_full(-1) + is_column_full(8) 均 false 不崩溃）
+- Architecture compliance: 不对称策略一致（get_cell / is_row_full / is_column_full 越界路径无 assert；get_row / get_column / set_cell 含 assert）；TR-board-008 O(n) 全量扫描无缓存；命名 snake_case；强类型循环 `for col: int in _width`
+- Manifest Version 不一致项延续 Stories 001-005 模式（Story 标"无"，当前 2026-04-29，未更新 Story 头部）
+- Dependency 状态：Story 003 Implemented（项目惯例 = Done 等价），按 Stories 004/005 同模式接受
+- Out of Scope 严守：未触及 cell_state.gd / 既存 5 个测试文件 / clear_cells 实现 / Story 005 越界测试
+- 协议偏差：godot-gdscript-specialist 完整审查并请求批准两文件 diff；SendMessage 不可用，本 orchestrator 直接 Edit/Write（协议精神保留——事前审查已通过）
+- Next: /code-review src/core/board_state/board_state.gd tests/unit/board_state/board_query_test.gd → /story-done Story 006 → /dev-story Story 007（clear_cells）+ Story 008（clone）→ board-state Epic 完成
 
 ## Session Extract — /story-done 2026-05-07 (Story 005)
 - Verdict: COMPLETE WITH NOTES

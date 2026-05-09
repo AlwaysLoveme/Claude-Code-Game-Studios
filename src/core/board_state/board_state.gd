@@ -121,6 +121,29 @@ func set_cell(row: int, col: int, state: CellState) -> void:
 	board_changed.emit(Array[Vector2i]([Vector2i(row, col)]))
 
 
+## 批量清除多个格（重置为空白格 occupied=false, color=NONE）。
+##
+## 越界坐标记录 push_error 并跳过（continue），不中断后续合法格处理（EC3）。
+## 空数组调用静默返回，不 emit board_changed（EC2）；与 initialize 的"空数组=全量重置"语义不冲突。
+## 实际清除的合法格列表（不含越界跳过项）通过 board_changed emit。
+## 注意：循环内不得使用 assert(false)（区别于 set_cell 越界策略；EC3 承诺合法格继续处理）。
+##
+## 参数：
+##   cells — 待清除的格坐标列表，每项 Vector2i(row, col)；x=row, y=col
+func clear_cells(cells: Array[Vector2i]) -> void:
+	var cleared: Array[Vector2i] = []
+	for coord: Vector2i in cells:
+		var row: int = coord.x
+		var col: int = coord.y
+		if row < 0 or row >= _height or col < 0 or col >= _width:
+			push_error("BoardState.clear_cells: 越界 (%d, %d)" % [row, col])
+			continue
+		_cells[row * _width + col] = CellState.new()
+		cleared.append(Vector2i(row, col))
+	if cleared.size() > 0:
+		board_changed.emit(cleared)
+
+
 ## 返回指定行所有格的深拷贝数组。
 ##
 ## 越界时记录 push_error、Debug 构建触发 assert(false)，返回长度为 _width 的空格数组。
@@ -184,6 +207,70 @@ func get_occupied_count() -> int:
 		if cell.occupied:
 			count += 1
 	return count
+
+
+## 判断指定行是否已被全部占用（O(_width) 全量扫描）。
+##
+## 越界时记录 push_error 并返回 false（与 get_cell 一致的不对称策略：无 assert）。
+## 不会 crash；行内任一格 occupied=false 即立即返回 false。
+##
+## 参数：
+##   row — 行索引，合法范围 [0, height-1]
+##
+## 返回值：行内全部 _width 格 occupied==true 时返回 true；否则或越界返回 false。
+func is_row_full(row: int) -> bool:
+	if row < 0 or row >= _height:
+		push_error("BoardState.is_row_full: 越界 row=%d，height=%d" % [row, _height])
+		return false
+	for col: int in _width:
+		if not _cells[row * _width + col].occupied:
+			return false
+	return true
+
+
+## 判断指定列是否已被全部占用（O(_height) 全量扫描）。
+##
+## 越界时记录 push_error 并返回 false（与 get_cell 一致的不对称策略：无 assert）。
+## 不会 crash；列内任一格 occupied=false 即立即返回 false。
+##
+## 参数：
+##   col — 列索引，合法范围 [0, width-1]
+##
+## 返回值：列内全部 _height 格 occupied==true 时返回 true；否则或越界返回 false。
+func is_column_full(col: int) -> bool:
+	if col < 0 or col >= _width:
+		push_error("BoardState.is_column_full: 越界 col=%d，width=%d" % [col, _width])
+		return false
+	for row: int in _height:
+		if not _cells[row * _width + col].occupied:
+			return false
+	return true
+
+
+## 创建当前 BoardState 的完全独立深拷贝。
+##
+## ADR-0001 调用方约束 #3：BoardState 深拷贝仅通过本方法；
+## 禁止 duplicate() / duplicate_deep()（私有 _cells/_width/_height 字段不被 Resource 序列化机制识别）。
+##
+## 实现：新建 BoardState → 若源已初始化则 initialize 同尺寸 → 逐格通过 _copy_cell 复制。
+## 修改副本不影响原对象，反向同样独立（双向独立性由 _copy_cell 创建新 CellState 实例保证）。
+##
+## 注意：clone 是创建过程，不 emit board_changed（与 set_cell / clear_cells 语义区分；
+## 否则消费方将收到"克隆事件"被误判为游戏状态变更）。
+##
+## EC（未初始化源）：若 _cells 为空（initialize 未调用），返回未初始化的空白 BoardState；不崩溃。
+##
+## 返回值：与本实例字段值相同但所有 CellState 为独立副本的新 BoardState。
+func clone() -> BoardState:
+	var copy := BoardState.new()
+	if _cells.is_empty():
+		return copy
+	copy.initialize(_width, _height)
+	for row: int in _height:
+		for col: int in _width:
+			var idx: int = row * _width + col
+			copy._cells[idx] = _copy_cell(_cells[idx])
+	return copy
 
 
 ## 内部：深拷贝单格 CellState。
