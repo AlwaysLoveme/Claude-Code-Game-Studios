@@ -28,7 +28,7 @@ var _height: int = 0
 ## 初始化棋盘尺寸并清空所有格为默认空白状态。
 ##
 ## 唯一合法的初始化入口；支持重复调用（关卡重置）。
-## 传入非正整数尺寸时记录 push_error、Debug 构建触发 assert(false)，并保留旧数据不变。
+## 传入非正整数尺寸时记录 push_error 并保留旧数据不变（优雅拒绝，不中止）。
 ##
 ## 参数：
 ##   width  — 棋盘列数，必须 > 0
@@ -36,7 +36,6 @@ var _height: int = 0
 func initialize(width: int, height: int) -> void:
 	if width <= 0 or height <= 0:
 		push_error("BoardState.initialize: 尺寸必须 > 0，收到 (%d, %d)" % [width, height])
-		assert(false, "BoardState.initialize: 非法尺寸")
 		return
 	_width = width
 	_height = height
@@ -82,12 +81,12 @@ func get_cell(row: int, col: int) -> CellState:
 
 ## 写入指定位置的单元格状态（原子操作）。
 ##
-## 写入副本防止外部持有内部引用；越界时记录 push_error、Debug 构建触发 assert(false)，
+## 写入副本防止外部持有内部引用；越界时记录 push_error，
 ## 保留旧值不变。成功写入后 emit board_changed，通知监听者格坐标。
 ##
 ## MVP 阶段非法状态（EC6，AC-05/AC-06）：
-##   - occupied=true  + color=NONE  → 拒绝写入，push_error，assert(false)，return
-##   - occupied=false + color≠NONE  → 拒绝写入，push_error，assert(false)，return
+##   - occupied=true  + color=NONE  → 拒绝写入，push_error，return
+##   - occupied=false + color≠NONE  → 拒绝写入，push_error，return
 ## 命中非法状态时不 emit board_changed；旧值保持不变。
 ## 注意：Vertical Slice 引入障碍格时，occupied=true + color=NONE 防护须修改。
 ##
@@ -101,24 +100,22 @@ func set_cell(row: int, col: int, state: CellState) -> void:
 			"BoardState.set_cell: 越界 (%d, %d)，尺寸 %dx%d（height x width）" \
 			% [row, col, _height, _width]
 		)
-		assert(false, "BoardState.set_cell: 越界写入")
 		return
 	if state.occupied and state.color == CellState.CellColor.NONE:
 		push_error(
 			"BoardState.set_cell 非法: occupied=true, color=NONE 在 MVP 阶段非法 (%d, %d)" \
 			% [row, col]
 		)
-		assert(false, "BoardState.set_cell: occupied=true + color=NONE 非法组合")
 		return
 	if not state.occupied and state.color != CellState.CellColor.NONE:
 		push_error(
 			"BoardState.set_cell 非法: occupied=false 但 color≠NONE (%d, %d)" \
 			% [row, col]
 		)
-		assert(false, "BoardState.set_cell: occupied=false + color≠NONE 非法组合")
 		return
 	_cells[row * _width + col] = _copy_cell(state)
-	board_changed.emit(Array[Vector2i]([Vector2i(row, col)]))
+	var changed: Array[Vector2i] = [Vector2i(row, col)]
+	board_changed.emit(changed)
 
 
 ## 批量清除多个格（重置为空白格 occupied=false, color=NONE）。
@@ -126,7 +123,7 @@ func set_cell(row: int, col: int, state: CellState) -> void:
 ## 越界坐标记录 push_error 并跳过（continue），不中断后续合法格处理（EC3）。
 ## 空数组调用静默返回，不 emit board_changed（EC2）；与 initialize 的"空数组=全量重置"语义不冲突。
 ## 实际清除的合法格列表（不含越界跳过项）通过 board_changed emit。
-## 注意：循环内不得使用 assert(false)（区别于 set_cell 越界策略；EC3 承诺合法格继续处理）。
+## 注意：越界格记录 push_error 后 continue，合法格继续处理（EC3）。
 ##
 ## 参数：
 ##   cells — 待清除的格坐标列表，每项 Vector2i(row, col)；x=row, y=col
@@ -146,7 +143,7 @@ func clear_cells(cells: Array[Vector2i]) -> void:
 
 ## 返回指定行所有格的深拷贝数组。
 ##
-## 越界时记录 push_error、Debug 构建触发 assert(false)，返回长度为 _width 的空格数组。
+## 越界时记录 push_error，返回长度为 _width 的空格数组。
 ## 返回值为独立副本，修改不影响棋盘内部状态。
 ##
 ## 参数：
@@ -158,7 +155,6 @@ func get_row(row: int) -> Array[CellState]:
 		push_error(
 			"BoardState.get_row: 越界 row=%d，height=%d" % [row, _height]
 		)
-		assert(false, "BoardState.get_row: 越界行索引")
 		var empty: Array[CellState] = []
 		empty.resize(_width)
 		for i: int in empty.size():
@@ -173,7 +169,7 @@ func get_row(row: int) -> Array[CellState]:
 
 ## 返回指定列所有格的深拷贝数组。
 ##
-## 越界时记录 push_error、Debug 构建触发 assert(false)，返回长度为 _height 的空格数组。
+## 越界时记录 push_error，返回长度为 _height 的空格数组。
 ## 返回值为独立副本，修改不影响棋盘内部状态。
 ##
 ## 参数：
@@ -185,7 +181,6 @@ func get_column(col: int) -> Array[CellState]:
 		push_error(
 			"BoardState.get_column: 越界 col=%d，width=%d" % [col, _width]
 		)
-		assert(false, "BoardState.get_column: 越界列索引")
 		var empty: Array[CellState] = []
 		empty.resize(_height)
 		for i: int in empty.size():

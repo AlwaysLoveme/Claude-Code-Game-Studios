@@ -345,7 +345,7 @@ requirements:
   - id: TR-shape-004
     system: shape-library
     gdd: design/gdd/shape-library.md
-    requirement: "形状大小权重使用 smoothstep：s(f) = f² × (3-2f)；w_large = 1.0 + 3.0×(1-s(f))；w_medium = 1.0 + 2.0×s(4f(1-f))；w_small = 1.0 + 3.0×s(f)"
+    requirement: "形状大小权重（2026-06-21 c 修订：难度调制版）：4 尺寸类（1格ID0/2格ID1-2/3格ID3-4/4格ID5-9）；ease = level_safety × smoothstep(fill_rate)；w[size] = lerp(AGGRESSIVE{4:.78,3:.12,2:.06,1:.04}, SAFE{4:.15,3:.20,2:.30,1:.35}, ease)；新增 set_size_profile(level_safety) 接口（默认 0.0=早期激进）"
     created: 2026-04-29
     revised: ""
     status: active
@@ -353,7 +353,7 @@ requirements:
   - id: TR-shape-005
     system: shape-library
     gdd: design/gdd/shape-library.md
-    requirement: "fill_rate=0.0 时（空棋盘）：大形状 66.7% / 中 16.7% / 小 16.7%（鼓励快速铺满，有意设计）"
+    requirement: "前期爽感（2026-06-21 c 修订）：level_safety=0 或 fill_rate=0 时 → AGGRESSIVE 档（4格78% / 3格12% / 2格6% / 1格4%），大块主导建立前期爽感；早期关卡满盘也不涌现小块（保留死亡张力）"
     created: 2026-04-29
     revised: ""
     status: active

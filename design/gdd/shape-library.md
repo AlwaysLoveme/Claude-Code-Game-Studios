@@ -67,19 +67,21 @@
 - **R4.1** 接口签名：`get_shapes(count: int, fill_rate: float = 0.0) → Array[ShapeData]`
   - `fill_rate`：当前棋盘占用率 `[0.0, 1.0]`，由调用方传入（`BoardState.get_occupied_count() / (width * height)`）
   - `fill_rate` 省略或 = 0.0 时退化为均匀形状权重（兼容初始化阶段和测试场景）
-- **R4.2** 形状大小分组：
-  - 小形状（1 格）：ID 0
-  - 中形状（2–3 格）：ID 1–4
-  - 大形状（4 格）：ID 5–9
-- **R4.3** 形状大小权重随 `fill_rate` 动态调整（具体公式见 Section D）
-- **R4.4** 颜色独立：每个形状颜色独立抽取，三个 Slot 颜色可相同，无多样性保障
-- **R4.5** 副本保护：返回的每个 `ShapeData.cells` 为新建数组，调用方修改不影响形状池
+- **R4.2** 形状大小四分类（2026-06-21 修订：细化为 4 类以独立控制 1 格与 2 格）：
+  - 1 格：ID 0
+  - 2 格：ID 1–2
+  - 3 格：ID 3–4
+  - 4 格：ID 5–9
+- **R4.3** 形状大小权重由 `level_safety`（关卡难度档）× `fill_rate` 双驱动（具体公式见 F1）：`ease = level_safety × smoothstep(fill_rate)`，逐尺寸 `lerp(AGGRESSIVE, SAFE, ease)`。早期关卡（level_safety=0）大块恒主导；后期关卡满盘渐入小块救济。
+- **R4.4** `level_safety` 经 `set_size_profile(level_safety: float)` 设置（关卡加载器调用，默认 0.0=早期激进；越界钳制 [0,1] + push_error，NaN→0.0）
+- **R4.5** 颜色独立：每个形状颜色独立抽取，三个 Slot 颜色可相同，无多样性保障
+- **R4.6** 副本保护：返回的每个 `ShapeData.cells` 为新建数组，调用方修改不影响形状池
 
 **R5 数据流保证**
 
-ShapeLibrary 只发出数据（`get_shapes` 返回）、只接收配置（`set_color_weights`）。不订阅信号，不持有棋盘或候选区引用。所有调用由消费方主动发起（拉取模型）。
+ShapeLibrary 只发出数据（`get_shapes` 返回）、只接收配置（`set_color_weights` / `set_size_profile`）。不订阅信号，不持有棋盘或候选区引用。所有调用由消费方主动发起（拉取模型）。
 
-> **接口变更说明**：ADR-0006 定义的原始签名为 `get_shapes(count: int)`，本 GDD 新增可选参数 `fill_rate: float = 0.0`，向后兼容（默认值退化为均匀权重）。ADR-0006 需在实现阶段更新以反映此扩展。
+> **接口说明**：`get_shapes(count: int, fill_rate: float = 0.0)`（fill_rate 向后兼容，默认 0.0）+ `set_size_profile(level_safety: float)`（关卡难度档）。ADR-0006（rev c, 2026-06-21）已同步这两处接口。
 
 ### Shape Definitions
 
@@ -96,8 +98,9 @@ ShapeLibrary 只发出数据（`get_shapes` 返回）、只接收配置（`set_c
 | 触发点 | 输入 | 处理 | 输出 |
 |--------|------|------|------|
 | 关卡加载 | `set_color_weights(weights)` | 替换颜色权重表 | 无 |
-| 候选区刷新 | `get_shapes(3, fill_rate)` | 按动态权重抽形状 × 3，按颜色权重独立抽色 × 3 | `Array[ShapeData]`（3 元素）|
-| GUT 测试 setup | `rng.seed = N` | 固定 RNG 序列 | 确定性输出 |
+| 关卡加载 | `set_size_profile(level_safety)` | 设置关卡难度档（0=早期激进/1=后期救济）| 无 |
+| 候选区刷新 | `get_shapes(3, fill_rate)` | 按 level_safety×fill_rate 调制权重抽形状 × 3，按颜色权重独立抽色 × 3 | `Array[ShapeData]`（3 元素）|
+| 测试 setup | `set_rng_seed(N)` / `set_size_profile(s)` | 固定 RNG 序列 + 难度档 | 确定性输出 |
 
 ### Interactions with Other Systems
 
@@ -111,65 +114,64 @@ ShapeLibrary 只发出数据（`get_shapes` 返回）、只接收配置（`set_c
 
 ## Formulas
 
-### F1 形状大小权重（Shape Size Weighting）
+### F1 形状大小权重（Shape Size Weighting）— 难度调制版（2026-06-21 修订）
+
+> **修订动机**（2026-06-21，playtest 反馈驱动）：原 F1 用 fill_rate 单驱动 smoothstep，棋盘满时多发小块作"反挫败安全网"，但实测前期节奏太慢、且满盘小块导致"死不掉"（无张力）。改为**难度档（`level_safety`）× fill_rate 双驱动**：早期关卡大块主导、小块稀有（建立爽感、保留死亡张力）；后期关卡才逐步引入满盘救济（逆转空间）。详见 `docs/superpowers/specs/2026-06-21-shape-generation-difficulty-design.md`。
+
+**四尺寸分类**（细化原 3 桶，以区分 1 格与 2 格）：1 格 = ID 0 ｜ 2 格 = ID 1–2 ｜ 3 格 = ID 3–4 ｜ 4 格 = ID 5–9。
+
+**两套权重档**（归一化分布，Tuning Knobs）：
+
+| 档 | w[4格] | w[3格] | w[2格] | w[1格] | 用途 |
+|----|--------|--------|--------|--------|------|
+| **AGGRESSIVE**（ease=0）| 0.78 | 0.12 | 0.06 | 0.04 | 大块主力，1/2 格稀有（爽感，~10% 小块作缓冲阀）|
+| **SAFE**（ease=1）| 0.15 | 0.20 | 0.30 | 0.35 | 小块主力（满盘逆转救济）|
+
+**公式**
 
 ```
-s(f)        = f² × (3 - 2f)
-w_large(f)  = 1.0 + 3.0 × (1 - s(f))
-w_medium(f) = 1.0 + 2.0 × s(4 × f × (1 - f))
-w_small(f)  = 1.0 + 3.0 × s(f)
+s(f)        = f² × (3 - 2f)                       # smoothstep 基函数
+ease        = level_safety × s(fill_rate)         # ∈ [0,1]，双驱动
+w[size]     = lerp(AGGRESSIVE[size], SAFE[size], ease)   # 逐尺寸线性插值
+P(size)     = w[size] / Σ w                        # 归一化（lerp 两归一化分布，Σw 恒 ≈ 1.0）
 ```
 
 **变量定义**
 
 | 符号 | 类型 | 范围 | 描述 |
 |------|------|------|------|
-| `f` | float | [0.0, 1.0] | `fill_rate`：当前棋盘占用格数 / (GRID_WIDTH × GRID_HEIGHT)，由调用方传入 |
-| `s(f)` | float | [0.0, 1.0] | smoothstep 基函数，端点处一阶导数为 0，中段过渡平滑 |
-| `w_large(f)` | float | [1.0, 4.0] | 大形状组（4 格，ID 5–9，共 5 种）的相对权重 |
-| `w_medium(f)` | float | [1.0, 3.0] | 中形状组（2–3 格，ID 1–4，共 4 种）的相对权重 |
-| `w_small(f)` | float | [1.0, 4.0] | 小形状组（1 格，ID 0，共 1 种）的相对权重 |
-| `W_total` | float | [6.0, ~8.0] | 三组权重之和 = `w_large + w_medium + w_small` |
-| `P_group` | float | (0.0, 1.0) | 某组被选中的概率 = `w_group / W_total` |
+| `fill_rate` | float | [0.0, 1.0] | 棋盘占用格数 /(GRID_WIDTH×GRID_HEIGHT)，由调用方（候选区 #7）传入 |
+| `level_safety` | float | [0.0, 1.0] | 关卡难度档：0=早期激进（无安全网）/ 1=后期满救济。经 `set_size_profile()` 设置，默认 0.0 |
+| `s(f)` | float | [0.0, 1.0] | smoothstep 基函数，端点一阶导为 0 |
+| `ease` | float | [0.0, 1.0] | 救济强度 = level_safety × s(fill_rate)；0=纯激进，1=纯救济 |
+| `w[size]` | float | (0.0, 1.0) | 某尺寸类的相对权重（AGGRESSIVE 与 SAFE 的 ease 插值）|
 
-**输出范围**：三组权重均有硬下界 1.0（每组在任何 fill_rate 下均有非零概率被选中，防止极端情况下某组消失）。
+**设计理由**：`ease = level_safety × s(fill_rate)` 是乘积——**任一因子为 0 则 ease 为 0（激进）**。早期关卡 `level_safety=0` 时，无论棋盘多满都保持 AGGRESSIVE（小块稀有、死亡张力真实）；后期关卡 `level_safety→1` 时，空盘仍激进（s(0)=0），仅满盘 ease 升高、小块增多（逆转空间）。AGGRESSIVE 保留 ~10% 小块（1+2 格）作缓冲阀，避免纯大块死锁过度挫败。
 
-**函数形式选择理由**：使用 smoothstep 而非线性或分段函数——端点处一阶导数为 0，棋盘接近全空或全满时权重变化最缓慢，玩家感知最不明显；关于 f=0.5 对称，大/小形状行为镜像，便于调优。
+**验证数值表**（P = 各尺寸概率 %）
 
-**验证数值表**
-
-| `f` | `w_large` | `w_medium` | `w_small` | `W_total` | `P_large` | `P_medium` | `P_small` |
-|-----|-----------|------------|-----------|-----------|-----------|------------|-----------|
-| 0.00 | 4.000 | 1.000 | 1.000 | 6.000 | 66.7% | 16.7% | 16.7% |
-| 0.40 | 2.944 | 2.986 | 2.056 | 7.986 | 36.9% | 37.4% | 25.7% |
-| 0.60 | 2.056 | 2.986 | 2.944 | 7.986 | 25.7% | 37.4% | 36.9% |
-| 0.80 | 1.312 | 2.144 | 3.688 | 7.144 | 18.4% | 30.0% | 51.6% |
-| 1.00 | 1.000 | 1.000 | 4.000 | 6.000 | 16.7% | 16.7% | 66.7% |
-
-**示例计算（fill_rate = 0.65）**
-
-```
-s(0.65)        = 0.65² × (3 - 2×0.65) = 0.4225 × 1.70 = 0.7183
-w_large(0.65)  = 1.0 + 3.0 × (1 - 0.7183) = 1.845
-w_medium(0.65) = 1.0 + 2.0 × s(4×0.65×0.35) = 1.0 + 2.0 × s(0.910) = 2.954
-w_small(0.65)  = 1.0 + 3.0 × 0.7183 = 3.155
-W_total        = 7.954
-P_large ≈ 23.2%  P_medium ≈ 37.1%  P_small ≈ 39.7%
-```
+| `level_safety` | `fill_rate` | `ease` | P[4格] | P[3格] | P[2格] | P[1格] | 说明 |
+|------|------|------|------|------|------|------|------|
+| 0.0 | 0.0 | 0.00 | 78% | 12% | 6% | 4% | 早期空盘：大块主导 |
+| 0.0 | 1.0 | 0.00 | 78% | 12% | 6% | 4% | **早期满盘仍大块主导**（核心新行为，旧版此处为小块 66.7%）|
+| 1.0 | 0.0 | 0.00 | 78% | 12% | 6% | 4% | 后期空盘：仍激进 |
+| 1.0 | 0.5 | 0.50 | 46.5% | 16% | 18% | 19.5% | 后期半盘：救济渐入 |
+| 1.0 | 1.0 | 1.00 | 15% | 20% | 30% | 35% | 后期满盘：小块主导（逆转空间）|
 
 **抽取流程（伪代码）**
 
 ```
-# 1. 按组权重抽取大小组
-roll = rng.randf() * W_total
-if roll < w_large        → 从 ID 5–9 均匀随机抽 1 个
-elif roll < w_large + w_medium  → 从 ID 1–4 均匀随机抽 1 个
-else                     → 返回 ID 0（唯一小形状）
-
-# 2. 独立抽取颜色（见 F2）
+# 1. 计算 ease 与四类权重
+s    = fill_rate² × (3 - 2·fill_rate)
+ease = level_safety × s
+for size in [4格, 3格, 2格, 1格]:
+    w[size] = lerp(AGGRESSIVE[size], SAFE[size], ease)
+# 2. 按 w 归一化抽尺寸类 → 类内 randi_range 均匀抽具体 ID
+#    4格→ID5-9 ｜ 3格→ID3-4 ｜ 2格→ID1-2 ｜ 1格→ID0
+# 3. 独立抽取颜色（见 F2）
 ```
 
-**f = 0.0 退化行为**：`fill_rate = 0.0` 时大形状概率 66.7%。这是有意设计：游戏开局棋盘空旷，大形状概率高，让玩家快速铺满棋盘进入消除节奏。符合 R4.1 中 `fill_rate` 默认值 0.0 的退化定义。
+**f = 0.0 / level_safety = 0.0 退化行为**：两者任一为 0 → AGGRESSIVE（大块 78%）。开局棋盘空旷或早期关卡均偏大块，让玩家快速铺满进入消除节奏，建立前期爽感。
 
 ---
 
@@ -218,8 +220,15 @@ roll ∈ [0.0, 0.6) → BLUE；roll ∈ [0.6, 1.0) → RED
 
 - **E2.1 fill_rate < 0.0**：钳制到 0.0 + `push_error("get_shapes: fill_rate [value] out of range [0.0, 1.0], clamped to 0.0")`
 - **E2.2 fill_rate > 1.0**：钳制到 1.0 + `push_error("get_shapes: fill_rate [value] out of range [0.0, 1.0], clamped to 1.0")`
-- **E2.3 fill_rate = 0.0（默认值）**：退化为大形状 66.7%、中 16.7%、小 16.7%，属于有意设计（棋盘空旷时鼓励快速铺满），不报错。
+- **E2.3 fill_rate = 0.0（默认值）**：`ease = level_safety × smoothstep(0) = 0` → AGGRESSIVE 档（4格78% / 3格12% / 2格6% / 1格4%），属于有意设计（棋盘空旷时鼓励快速铺满），不报错。
 - **E2.4 fill_rate = NaN**：GDScript 中 `is_nan()` 检测，钳制到 0.0 + `push_error`。
+
+**E2b level_safety 参数边界（set_size_profile，2026-06-21 新增）**
+
+- **E2b.1 level_safety < 0.0**：钳制到 0.0 + `push_error("set_size_profile: level_safety [value] out of range [0.0, 1.0], clamped to 0.0")`
+- **E2b.2 level_safety > 1.0**：钳制到 1.0 + `push_error`
+- **E2b.3 level_safety = NaN**：`is_nan()` 检测，钳制到 0.0 + `push_error`
+- **E2b.4 未调用 set_size_profile**：`_level_safety` 默认 0.0（早期激进），任何 fill_rate 下 ease=0 → 恒 AGGRESSIVE 档（保证 MVP 早期爽感即使关卡系统未接入也生效）。
 
 **E3 形状池为空**
 
@@ -268,16 +277,16 @@ GDScript 单线程执行，无并发场景。`get_shapes()` 在一次调用期�
 | 旋钮名 | 当前值 | 安全范围 | 影响的游戏感 |
 |--------|--------|---------|------------|
 | **MVP 默认颜色权重** `BLUE: 0.5, RED: 0.5` | 各 50% | 任意正值比例；至少 1 个 key | 哪种资源更容易出现，决定玩家策略偏好（多蓝 = 多燃料局，多红 = 多齿轮局） |
-| **大形状权重系数** `w_large` 中的 `3.0` | 3.0 | [1.0, 5.0] | 棋盘空旷时大形状的主导程度；越高则开局节奏越快，棋盘越快填满 |
-| **中形状权重系数** `w_medium` 中的 `2.0` | 2.0 | [0.5, 4.0] | 中段（fill_rate ~0.4–0.6）中等形状的峰值权重；影响游戏中段多样性 |
-| **小形状权重系数** `w_small` 中的 `3.0` | 3.0 | [1.0, 5.0] | 棋盘快满时小形状的主导程度；越高则末局小格越多，给玩家更多"见缝插针"机会 |
+| **AGGRESSIVE 尺寸档** `{4:0.78, 3:0.12, 2:0.06, 1:0.04}` | 见左 | 各 (0,1)，和=1 | 早期/激进时各尺寸概率；大块越高前期节奏越快、爽感越强；1/2格越低死亡张力越真实（playtest 校准）|
+| **SAFE 尺寸档** `{4:0.15, 3:0.20, 2:0.30, 1:0.35}` | 见左 | 各 (0,1)，和=1 | 满盘救济时各尺寸概率；小块越高逆转空间越大、越防挫败 |
+| **关卡难度档** `level_safety` | 0.0（默认）| [0.0, 1.0] | 0=早期激进（无安全网，大块主导）/ 1=后期满盘救济渐入（逆转空间）。经 `set_size_profile()` 按关卡设置 |
 | **形状池大小** 10 种 Polyomino | 10 | MVP 固定，Vertical Slice 可扩展 | 候选区多样性基数；增加形状种数可提高每轮刷新的惊喜感，但也增加玩家学习成本 |
 | **单次返回数量** `count` 传入值 | 3（由候选区定） | [1, 5]（理论值） | 候选区同时展示的选择数；越多选择感越强，但也降低每次落子的紧张感 |
 
 **调参说明**
 
 - **颜色权重**：关卡设计师通过关卡加载器调用 `set_color_weights()` 按关卡设置，全局旋钮由 Level Designer 控制，不在 ShapeLibrary 内部硬编码。
-- **大/中/小权重系数**：目前硬编码在公式中（见 F1）。若后续需要关卡级调优，可将三个系数提升为 ShapeLibrary 的 `@export` 字段，由关卡资源配置，但 MVP 阶段不需要。
+- **尺寸档 + level_safety**：AGGRESSIVE/SAFE 两套尺寸权重为模块级常量（Tuning Knobs，playtest 校准）；`level_safety` 由关卡加载器经 `set_size_profile()` 按关卡设置（默认 0.0=早期激进）。早期关卡 level_safety 保持低位以建立爽感，后期关卡升高以引入逆转救济。详见 F1。
 - **形状池**：MVP 阶段固定 10 种，不提供运行时增删接口。Vertical Slice 如需扩展，修改 `_ready()` 中的内联定义即可。
 
 ## Visual/Audio Requirements
@@ -295,14 +304,14 @@ GDScript 单线程执行，无并发场景。`get_shapes()` 在一次调用期�
 **AC-03 — 颜色权重生效**
 调用 `set_color_weights({CellState.CellColor.BLUE: 0.7, CellState.CellColor.RED: 0.3})`，随后 `get_shapes(1000)` 返回的 ShapeData 中 BLUE 占比在 63%–77% 之间。
 
-**AC-04 — fill_rate = 0.0 时大形状主导**
-`get_shapes(1000, 0.0)` 返回的 ShapeData 中，4 格形状（ID 5–9）占比在 60%–73% 之间（理论值 66.7%，容差 ±7%）。
+**AC-04 — 早期激进，大块主导（空盘与满盘一致）**（难度调制版，替代旧 fill_rate 单驱动）
+`set_size_profile(0.0)` 后，`get_shapes(1000, 0.0)` 与 `get_shapes(1000, 1.0)` 中 4 格形状（ID 5–9）占比均 ≥ 72%，1 格形状（ID 0）占比均 ≤ 8%（理论 78%/4%，±7%）。**早期关卡满盘也不涌现小块**——与旧 GDD F1 的核心差异。
 
-**AC-05 — fill_rate = 1.0 时小形状主导**
-`get_shapes(1000, 1.0)` 返回的 ShapeData 中，1 格形状（ID 0）占比在 60%–73% 之间（理论值 66.7%，容差 ±7%）。
+**AC-05 — 后期满盘救济激活**
+`set_size_profile(1.0)` 后，`get_shapes(1000, 1.0)` 中 1 格+2 格形状（ID 0–2）合计占比 ≥ 55%（小块主导，逆转空间）；而 `get_shapes(1000, 0.0)` 仍 4 格 ≥ 72%（空盘仍激进，因 smoothstep(0)=0）。
 
-**AC-06 — fill_rate 中段中等形状提升**
-`get_shapes(1000, 0.5)` 返回的 ShapeData 中，2–3 格形状（ID 1–4）占比高于 `get_shapes(1000, 0.0)` 和 `get_shapes(1000, 1.0)` 中同类形状的占比（中段偏好验证）。
+**AC-06 — 难度过渡单调**
+`set_size_profile(1.0)` 下，fill_rate 0.0→0.5→1.0：4 格占比单调下降、1 格占比单调上升（ease=level_safety×smoothstep(fill_rate) 渐入救济）。
 
 **AC-07 — 返回数量正确**
 `get_shapes(3)` 恰好返回 3 个元素；`get_shapes(1)` 返回 1 个；`get_shapes(0)` 返回 `[]`。

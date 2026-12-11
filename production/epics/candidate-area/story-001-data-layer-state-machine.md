@@ -1,7 +1,7 @@
 # Story 001: 数据层 + 4 态状态机基础
 
 > **Epic**: candidate-area
-> **Status**: Ready
+> **Status**: Implemented
 > **Layer**: Core
 > **Type**: Logic
 > **Manifest Version**: 2026-04-29
@@ -151,7 +151,21 @@ func reset() -> void:
 **Story Type**: Logic
 **Required evidence**: `tests/unit/candidate-area/data_layer_test.gd` — must exist and pass
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created + passing — `tests/unit/candidate-area/data_layer_test.gd`（11 测试 headless 实证通过）
+
+---
+
+## Completion Notes
+**Completed**: 2026-06-22
+**Criteria**: 5/5 passing（AC-07/08/09/15/16 全 COVERED）
+**Test Evidence**: Logic — `tests/unit/candidate-area/data_layer_test.gd`（11 测试，Godot 4.7 + GdUnit4 v6.1.3 headless 全绿；全 unit 套件 93 测试无回归）
+**Code Review**: APPROVED（逐字匹配 ADR-0007 骨架；_slots Array[Variant] / is_slot_empty==null / 类型化信号 / get_all_shapes 新建数组 / consume·reset 占位 全合规）
+**Files**: 新建 `src/core/candidate_area/candidate_area.gd`（87 行）+ 测试目录 `tests/unit/candidate-area/`
+**Deviations / Notes**:
+- 加测试钩子 `_set_slots_for_test`（consume/reset 未实现前供单测填充槽位）
+- ADVISORY：AC-16 push_warning 文本未断言（headless 限制，项目级 tech debt，断言行为=null 返回 + _slots 未变）
+- **⚠️ CI 隐患**：新增 class_name 后须先 `godot --headless --import` 注册全局类缓存，否则测试发现报 "Could not find type CandidateArea"。CI gdUnit4-action 需确认含 import 步骤；smoke-check 前置 import
+- **解锁**：Story 002/003/004/005/006/007（class skeleton 是后续所有 candidate-area stories 的基础）
 
 ---
 

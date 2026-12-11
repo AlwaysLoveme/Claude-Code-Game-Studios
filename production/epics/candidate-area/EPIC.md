@@ -69,8 +69,8 @@ This epic is complete when:
 
 | # | Story | Type | Status | ADR | Depends on |
 |---|-------|------|--------|-----|-----------|
-| 001 | [数据层 + 4 态状态机基础](story-001-data-layer-state-machine.md) | Logic | Ready | ADR-0007 | None（Foundation）|
-| 002 | [R2 初始填充 + R7 空池 fail-safe](story-002-initial-fill-empty-pool-failsafe.md) | Logic | Ready | ADR-0007 | 001 |
+| 001 | [数据层 + 4 态状态机基础](story-001-data-layer-state-machine.md) | Logic | Implemented | ADR-0007 | None（Foundation）|
+| 002 | [R2 初始填充 + R7 空池 fail-safe](story-002-initial-fill-empty-pool-failsafe.md) | Logic | Implemented | ADR-0007 | 001 |
 | 003 | [R3 逐槽补位 call_deferred 机制](story-003-r3-deferred-supplement.md) | Logic | Ready | ADR-0007 | 001, 002 |
 | 004 | [R4 全量刷新 + Tween.kill()](story-004-r4-full-refresh.md) | Integration | Ready | ADR-0007 | 001, 002, 003 |
 | 005 | [R3.5 同帧时序契约 + E9](story-005-r3-5-timing-contract.md) | Integration | Ready | ADR-0007 + ADR-0002 | 003, 004 |

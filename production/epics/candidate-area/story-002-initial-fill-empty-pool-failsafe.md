@@ -1,7 +1,7 @@
 # Story 002: R2 初始填充 + R7 空池 fail-safe
 
 > **Epic**: candidate-area
-> **Status**: Ready
+> **Status**: Implemented
 > **Layer**: Core
 > **Type**: Logic
 > **Manifest Version**: 2026-04-29
@@ -123,7 +123,23 @@ func initialize() -> void:
 **Story Type**: Logic
 **Required evidence**: `tests/unit/candidate-area/initial_fill_test.gd` — must exist and pass
 
-**Status**: [ ] Not yet created
+**Status**: [x] Created + passing — `tests/unit/candidate-area/initial_fill_test.gd`（11 测试 headless 实证通过）
+
+---
+
+## Completion Notes
+**Completed**: 2026-06-22
+**Criteria**: 3/3 passing（AC-01/10/20 全 COVERED；AC-20 step6 R3 补位 deferred Story 003）+ 部分填充边界加测
+**Test Evidence**: Logic — `tests/unit/candidate-area/initial_fill_test.gd`（11 测试，Godot 4.7 + GdUnit4 v6.1.3 headless 全绿；全 unit 套件 104 测试无回归）
+**Code Review**: APPROVED（ADR-0007 R7 fail-safe 合规；空池/部分填充均进 READY 不死锁；initialized 在 _state=READY 后 emit）
+**Files**: candidate_area.gd（+@export shape_library/board_state + _ready 防御性 initialize + initialize() R7 fail-safe + _get_state_for_test 钩子）+ 新建 initial_fill_test.gd
+**里程碑**：**首个真正使用 GdUnit4 v6 mock + signal 监控的 story**——验证 v6.1.3 升级解锁的 mock 子系统（v5.0.3 CallableDoubler 曾损坏）
+**Deviations / Notes**:
+- mock do_return 需类型化 `Array[ShapeData]`（无类型 Array 字面量赋值 typed 会运行时报错）→ 加 `_stub_get_shapes` helper 解决（生产代码正确，仅 mock 返回需类型化）
+- ADVISORY：`Cannot get class CellState` 噪音 ×11（mock(ShapeLibrary) doubler 解析 CellState 嵌套类引用，非失败，测试全过）— minor tech debt
+- ADVISORY：AC-20 push_warning 文本未断言（headless 限制）
+- _ready() 加 `if shape_library != null` 防御（未注入不自动 init，测试可隔离手动 initialize）
+- @export 字段置于信号前（遵 ADR-0007"类顶部"指示）
 
 ---
 

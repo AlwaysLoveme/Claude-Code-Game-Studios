@@ -1,10 +1,17 @@
 # ADR-0001: BoardState as Resource (Dependency Injection Pattern)
 
 ## Status
-Accepted
+Accepted（含 2026-06-21 in-place revision）
 
 ## Date
-2026-04-22
+2026-04-22（修订 2026-06-21）
+
+## Revision History
+
+- **2026-06-21（实现期修订）**：测试基础设施解锁（GdUnit4 v5.0.3→v6.1.3，Godot 4.6→4.7）后首次实跑 board-state 测试，暴露守卫实现层调整需求：
+  1. **移除 `set_cell` / `get_row` / `get_column` / `initialize` 非法输入守卫中的 `assert(false)`**，保留 `push_error + return`。理由：这些守卫验证的是**调用方传入的非法输入**（越界坐标、非法状态组合、非法尺寸），AC（AC-05/06、bounds 系列）明确要求"优雅拒绝并保持旧值/继续运行"；`assert()` 的 GDScript 语义是捕获"绝不应发生"的内部不变量，在 debug 下硬中止与该意图冲突且使守卫路径不可测。**调用方约束 #1/#2 不变**（仍要求调用前验证边界），仅守卫的失败处理由"push_error + assert + return"改为"push_error + return"。
+  2. 引擎兼容字段 Godot 4.6 → **4.7**（项目 re-pin，见 VERSION.md）。
+  3. 文中"GUT 测试框架"应读作 **GdUnit4 v6.1.3**（项目实际框架）。
 
 ## Engine Compatibility
 

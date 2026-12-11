@@ -3,8 +3,8 @@
 > **Layer**: Foundation
 > **GDD**: design/gdd/shape-library.md（**Approved**，2026-04-23）
 > **Architecture Module**: ShapeLibrary (Node) + ShapeData (class_name)
-> **Status**: Ready
-> **Stories**: Not yet created — run `/create-stories shape-library`
+> **Status**: Implemented（5/5 Stories 收官 2026-06-21；13 AC + 11 TR 全覆盖，39 测试 headless 全绿）
+> **Stories**: 5 stories created (2026-05-29) — see Stories table below
 > **Manifest Version**: 2026-04-29
 > **Engine Risk**: LOW
 
@@ -47,6 +47,26 @@ This epic is complete when:
 - 固定 `set_rng_seed(seed)` 后两实例 `get_shapes(3)` 首次结果一致（RNG 确定性）
 - fill_rate=0.9 时大形状权重 < 中/小形状权重（smoothstep 公式验证）
 
+## Stories
+
+| # | Story | Type | Status | ADR |
+|---|-------|------|--------|-----|
+| 001 | ShapeData 数据类型 | Logic | Implemented | ADR-0006 |
+| 002 | ShapeLibrary 形状池初始化 + RNG 接口 | Logic | Implemented | ADR-0006 |
+| 003 | get_shapes 核心 + 加权选色 + count 边界 + 副本保护 | Logic | Implemented | ADR-0006 |
+| 004 | set_color_weights + 权重边界 + NONE 忽略 + GOLD 透传 | Logic | Implemented | ADR-0006 |
+| 005 | fill_rate 形状大小 smoothstep 加权 + fill_rate 边界 | Logic | Implemented | ADR-0006 |
+
+**依赖链**：001 → 002 → 003 → {004, 005 可并行}
+**覆盖**：13/13 AC（AC-01~AC-13）+ 11/11 TR（TR-shape-001~010 + TR-place-018）
+
+### ⚠️ 实现期需注意的 ADR/GDD 不一致（以 GDD 为权威）
+
+1. **形状坐标**（Story 002）：ADR-0006 代码示例 ID 5/6/7 仅 3 格，GDD R2 表格为 4 格。AC-01 格数分布 `1/2/2/3/3/4/4/4/4/4` 要求 5 个 4 格形状 → 按 GDD R2 实现。
+2. **形状大小分桶**（Story 005）：ADR-0006 line 172 注释分桶错误，GDD F1 R4.2 权威分桶为 `小=1格(ID0)/中=2-3格(ID1-4)/大=4格(ID5-9)` → 按 GDD F1 实现。
+
+> 这两处建议在实现后回填修订 ADR-0006（minor in-place revision）以消除文档漂移。
+
 ## Next Step
 
-Run `/create-stories shape-library` to break this epic into implementable stories.
+Run `/story-readiness production/epics/shape-library/story-001-shape-data-type.md` → `/dev-story` 开始实现（按依赖链顺序）。

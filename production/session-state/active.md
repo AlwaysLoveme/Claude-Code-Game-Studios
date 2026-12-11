@@ -1,6 +1,107 @@
 # Session State — 云海航路
 
 ## Current Task
+**🎉 2026-06-21 — GdUnit4 阻塞解除 + 测试首次全绿（64/64）！**
+→ **环境**：用户装 Godot **4.7.stable**（`/Applications/Godot.app`；注意比项目 pin 的 4.6 新）；本机此前无 Godot
+→ **GdUnit4 升级**：v5.0.3（不兼容 4.5+）→ **v6.1.3**（兼容 4.5+/4.6/4.7）；装为主项目 `addons/gdUnit4` **真实目录**，移除指向 prototypes 的 symlink（消除架构异味）
+→ **修复 2 个潜伏生产 bug**（测试此前从未真跑过才暴露）：
+  ① `board_state.gd:121` `Array[Vector2i]([...])` 构造器调用语法（4.2+ 起非法）→ 改类型化局部变量
+  ② `board_state.gd` 6 处 `assert(false)` 守卫（行 39/104/111/118/162/189）在 debug 下硬中止，与"优雅拒绝"测试/AC 意图冲突 → 移除，保留 push_error+return（**测试零改动**）
+→ **结果**：`tests/unit` **64 用例全绿**（board-state 8 套件 + shape-library 3 套件首次实证验证）
+→ **运行命令**：`/Applications/Godot.app/Contents/MacOS/Godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --ignoreHeadlessMode -a res://tests/unit`
+→ **跟进（用户定 4.7，全部已完成 2026-06-21）**：
+  ① ✅ **引擎 re-pin 4.6→4.7**：VERSION.md 全量更新（含 4.7 timeline + 4.7 GDScript 解析器收紧实证 + engine-reference 待刷新警告）+ CLAUDE.md + technical-preferences
+  ② ✅ **ADR-0001 修订**：新增 Revision History（移除 assert(false)→push_error+return 优雅拒绝；调用方约束不变；引擎 4.7；框架 GdUnit4）
+  ③ ✅ **CI 对齐**：tests.yml godot 4.6→4.7 + gdUnit4-action version 6.1.3
+  ④ ✅ **runner + 测试命令**：tests/gdunit4_runner.gd 标废弃并重定向到 v6 CLI；coding-standards.md 测试命令更新为 v6 官方 CLI
+  ⑤ ✅ **technical-preferences 更正**：GUT → GdUnit4 v6.1.3（Framework + Allowed Libraries 两处）
+  ⚠️ 残留：engine-reference API 快照仍为 4.6 基线，待逐步刷新到 4.7（VERSION.md 已标警告）；board-state stories 004/005 注记可后续顺带更新
+
+## Session Extract — Sprint Close-Out 2026-06-22 (/smoke-check + /team-qa)
+- **/smoke-check sprint** — PASS WITH WARNINGS（production/qa/smoke-2026-06-22.md）：自动化 104 全绿；manual smoke N/A（无可玩构建）；warnings=CI import 隐患 + mock 噪音 + push_error 文本 tech debt
+- **/team-qa sprint** — **APPROVED WITH CONDITIONS**（production/qa/qa-signoff-sprint-1-2026-06-22.md）：qa-lead 逐 story 覆盖充分性评估全 ADEQUATE（24/24 AC 强断言，无死断言），无新 bug
+  - Tech debt 编目：TD-001 push_*文本(S4) / TD-002 CI import(S3,C1) / TD-003 mock CellState 噪音(S4) / TD-004 CA-002 step6 deferred(S4)
+  - **Conditions**：C1（Sprint 2 前确认 CI 含 godot --import，lead-programmer；注：CI 全新 checkout 无 .godot 缓存，首次开项目应自动 import，本地失败仅因缓存陈旧——大概率非真问题但需 CI 实跑确认）/ C2 push_*文本待 GdUnit4 能力 / C3 CA-002 step6 随 CA-003
+- **gate-check 不重跑**：Pre-Production→Production gate 本会话已 FAIL（无可玩 VS），QA approval 是数据层范畴；推进 Production 仍需建 VS（多 sprint）
+- **Sprint 1 收束**：Must Have 5/5 done + QA APPROVED WITH CONDITIONS + close-out 序列完成 ✅
+- **下一步选项**：①Should Have CA-003（consume R3 补位）+ CA-006（exit_tree/钩子）继续候选区 ②朝可玩 VS（补输入#5 + 渲染层 + 最小关卡 + 游戏循环装配）③处理 C1 CI 验证
+
+## Session Extract — /dev-story + /code-review + /story-done 2026-06-22 (CA-002) — 🎯 Sprint 1 Must Have 5/5
+- Story: candidate-area/story-002 — initialize() R2 初始填充 + R7 空池 fail-safe（Core/Logic）
+- Files: candidate_area.gd（+@export shape_library/board_state + _ready 防御 initialize + initialize() R7 fail-safe + _get_state_for_test 钩子）+ 新建 tests/unit/candidate-area/initial_fill_test.gd（11 测试）
+- 路由：godot-gdscript-specialist；ADR-0007 R7 fail-safe 逐字
+- **🎉 GdUnit4 v6 mock + signal 监控首次实战**：mock(ShapeLibrary)+do_return 桩定 get_shapes（正常[a,b,c]/空[]/部分[a]）+ monitor_signals/assert_signal 验证 initialized。验证 v6.1.3 升级解锁的 mock 子系统
+- **修复**：mock do_return 需类型化 Array[ShapeData]（无类型字面量赋值 typed 运行时报错）→ 加 _stub_get_shapes helper
+- **实跑（Godot 4.7）**：candidate-area 22 测试 + 全 unit **104 测试全绿**，无回归
+- ADVISORY tech debt：`Cannot get class CellState` 噪音 ×11（mock doubler 解析嵌套类，非失败）+ push_warning 文本 headless 不可断言
+- /code-review APPROVED → /story-done COMPLETE WITH NOTES → Status Implemented
+- **🎯 Sprint 1 Must Have 全部完成 5/5**：SL-003/004/005 + CA-001/002 done。剩 Should（CA-003/006）+ Nice（CA-004/005）backlog
+- **下一步（Sprint Close-Out）**：/smoke-check sprint（前置 godot import）→ /team-qa sprint → /gate-check；或继续 Should Have CA-003/006
+
+## Session Extract — /dev-story + /code-review + /story-done 2026-06-22 (CA-001 候选区数据层)
+- Story: candidate-area/story-001 — 数据层 + 4 态状态机骨架（Core/Logic，无依赖）
+- Files: 新建 src/core/candidate_area/candidate_area.gd（87 行 class_name CandidateArea extends Node：CANDIDATE_SLOT_COUNT=3 + State/RefreshReason 枚举 + _slots Array[Variant] + 3 信号 + get_shape_at/is_slot_empty/get_all_shapes + consume/reset 占位 + _set_slots_for_test 钩子）+ tests/unit/candidate-area/data_layer_test.gd（11 测试）
+- 路由：godot-gdscript-specialist；ADR-0007 逐字匹配
+- **实跑（Godot 4.7）**：candidate-area 11 测试 + 全 unit **93 测试全绿**，无回归
+- **⚠️ CI 隐患（重要）**：新增 class_name 须先 `godot --headless --import` 注册全局类缓存，否则测试发现报 "Could not find type CandidateArea"。CI gdUnit4-action 需确认 import；smoke-check 前置 import
+- /code-review APPROVED → /story-done COMPLETE WITH NOTES → Status Implemented
+- **解锁** Story 002-007（candidate-area 骨架就绪）
+- Sprint 1 Must Have 进度：SL-003/004/005 + CA-001 done（4/5）；剩 CA-002（依赖 SL-003✅+CA-001✅，需 mock ShapeLibrary）
+- Next: CA-002（initial fill + R7 空池 fail-safe）
+
+## Session Extract — brainstorming + 设计修订 2026-06-21 (前期爽感：难度调制形状生成)
+- **触发**：用户实跑原型反馈"前期节奏太慢，应尽快建立爽感留住用户"（印证 playtest 报告 High #2）
+- **brainstorming**：澄清意图（前期大块为主、1/2格稀有否则"死不掉"）→ 发现与已 Approved GDD F1 哲学冲突（旧设计满盘多发小块=反挫败安全网）→ 用户选"大块为主但留逆转空间，难度随关卡递增"→ 定方案 A（难度档 setter）
+- **设计**：`ease = level_safety × smoothstep(fill_rate)`；`w[size]=lerp(AGGRESSIVE{4:.78,3:.12,2:.06,1:.04}, SAFE{4:.15,3:.20,2:.30,1:.35}, ease)`；新增 `set_size_profile(level_safety)`（默认 0.0=早期激进）。早期 level_safety=0→恒大块主导（满盘也不涌现小块，死亡张力真实）；后期→满盘渐入救济（逆转空间）
+- **设计文档**：`docs/superpowers/specs/2026-06-21-shape-generation-difficulty-design.md`
+- **落地（全部完成）**：GDD F1 重写 + Tuning Knobs + AC-04/05/06 改难度调制版；ADR-0006 rev c（+Revision 节）；tr-registry TR-shape-004/005；shape_library.gd（_pick_random_shape_weighted 重写 + set_size_profile + _level_safety + AGGRESSIVE/SAFE 常量）；fill_rate_weighting_test.gd 重写 AC-A1~A7
+- **实跑（Godot 4.7）**：fill_rate_weighting 9 测试 + 全 unit **82 测试全绿**，SL-003/004 经第二次 RNG 序列变化无回归
+- **后续待办**：①修订后 shape-library GDD 建议跑 /design-review 正式验证 ②candidate-area(#7)/level-config(#4) 实现后接入 set_size_profile（MVP 默认 0.0 不阻塞）③engine-reference 刷新 4.7 ④ADR-0006 line172 笔误已随 rev c 修正
+- 此修订未改 Epic 收官状态（shape-library 仍 5/5 Implemented，行为升级）
+
+## Session Extract — /dev-story + /code-review + /story-done 2026-06-21 (SL-005) — 🎉 shape-library Epic 收官 5/5
+- Story: story-005-fill-rate-weighting.md — fill_rate smoothstep 形状大小加权 + 钳制
+- Files: shape_library.gd get_shapes 加 fill_rate 钳制（clamp+NaN→0.0+push_error）+ 循环改用 _pick_random_shape_weighted；新增 _pick_random_shape_weighted（smoothstep 三桶，GDD F1 权威分桶 小=ID0/中=ID1-4/大=ID5-9）+ 新建 fill_rate_weighting_test.gd（7 测试）
+- 路由：godot-gdscript-specialist
+- **实跑（Godot 4.7 + GdUnit4 v6.1.3）**：shape-library 38 测试全绿 + 全 unit 80 测试全绿；**SL-003 get_shapes_test 9 测试未因 RNG 序列变化回归**（集成风险验证安全）
+- 数学验证：f=0→大66.7% / f=1→小66.7% / f=0.5→中37.5%
+- /code-review APPROVED（公式逐字匹配 TR-shape-004）→ /story-done COMPLETE WITH NOTES → Status Implemented
+- **🎉 shape-library Epic 完成 5/5**（001-005 全 Implemented；13 AC + 11 TR 全覆盖；39 测试 headless 全绿）；EPIC.md Status→Implemented
+- ADR-0006 line172 分桶注释笔误待 minor 修订（已在 story Completion Notes 记录）
+- Next: Sprint 1 剩余 Must Have → CA-001（候选区数据层，无依赖）→ CA-002（依赖 SL-003✅+CA-001）
+
+## Session Extract — /dev-story 2026-06-21 (SL-004)
+- Story: production/epics/shape-library/story-004-color-weights.md — set_color_weights + 权重边界 + NONE 忽略 + GOLD 透传
+- Files: shape_library.gd 新增 set_color_weights（行 54-83，30 行；NONE 静默忽略 + 仅留正权重 + 清洗后空保留旧权重 + GOLD 透传）+ 新建 tests/unit/shape-library/color_weights_test.gd（9 测试）
+- 路由：godot-gdscript-specialist
+- **实跑验证（Godot 4.7 + GdUnit4 v6.1.3）**：color_weights 9 测试全绿；全 unit 套件 73 测试全绿，无回归
+- **I-1/I-2 闭环**：set_color_weights 空守卫保证 _color_weights 永不为空/全零，结构性消除 _pick_weighted_color 越界/total=0 隐患（test_..._only_none_key_preserves_old_weights 专项证明）
+- AC 覆盖：AC-03/11/12 + GOLD 透传 + TR-shape-010；push_error 文本 = tech debt（headless 限制，断言行为）
+- Next: /code-review → /story-done SL-004
+
+## Session Extract — /code-review + /story-done 2026-06-21 (SL-003)
+- /code-review src/core/shape_library/shape_library.gd + get_shapes_test.gd — **APPROVED WITH SUGGESTIONS**
+  - godot-gdscript-specialist: ISSUES FOUND（均非阻断）— I-1 空 _color_weights keys()[0] 越界（Story 004 范围）/ I-2 全零权重静默 / O-1 循环类型注解 / ADR-0006 COMPLIANT
+  - qa-tester: GAPS（可接受）— AC-09 push_error 文本未测（tech debt）/ fill_rate 非零未测（Story 005）/ AC-08 第一层 duplicate 弱证伪 / 空权重 Story 004 测
+  - 顺手修 O-1（for i: int / for v: Vector2），重跑 shape-library 22 测试全绿无回归
+- /story-done — **COMPLETE WITH NOTES**；Status Ready→Implemented；AC 5/5 COVERED
+  - 文件更新：story-003（Status + Completion Notes）+ EPIC.md 表 003→Implemented + sprint-status SL-003→done
+  - 转交：I-1/I-2→Story 004（set_color_weights 保证非空+测空表/全零）；fill_rate=0.0 回归→Story 005
+- **shape-library 进度：3/5 Implemented**（001/002/003 ✅；004/005 Ready）
+- Next: /story-readiness Story 004（set_color_weights）→ /dev-story；或并行 Story 005 / 候选区 CA-001
+
+**🚦 2026-06-21 — Pre-Production gate 序列执行（/ux-review → /sprint-plan → /playtest-report → /gate-check）**
+→ **/ux-review** all：main-menu + HUD APPROVED；interaction-patterns NEEDS REVISION → 已修（补 Sound Standards 表 + P10 纳入 Gaps + hud.md #7 标注更正）→ 三份全绿
+→ **/sprint-plan**：Sprint 1 创建（`production/sprints/sprint-1.md` + `production/sprint-status.yaml`）— 9 stories（5 Must SL-003~005+CA-001~002 / 2 Should CA-003/006 / 2 Nice CA-004/005），2026-06-23~07-04
+→ **/playtest-report**：`production/playtests/playtest-2026-04-23-prototype.md`（analyze 原型真实观察，满足 ≥1 VS playtest）
+→ **/gate-check Pre-Production → Production：❌ FAIL**（`production/gate-checks/gate-check-2026-06-21-preprod-to-prod.md`）— 硬阻断：无可玩生产 Vertical Slice（src/ 仅数据层）+ playtest 仅 1 次 + 核心乐趣未充分验证。用户裁定**方案 A：接受 FAIL，保持 Pre-Production**，stage.txt 不变
+→ **下一步**：/qa-plan sprint（实现前）→ /dev-story 推进 Sprint 1（SL-003 收官优先）→ 朝可玩 VS 建设（补输入#5 + 渲染层 + 最小关卡 + 游戏循环装配）
+
+**🚧 shape-library Epic 推进 2026-05-29 — 5 Stories 拆分 + 001+002 Implemented + 003 实现待审（2/5 + 1 待审）**
+→ 下一步：/code-review Story 003 → /story-done → /story-readiness Story 004/005（可并行）
+→ shape-library Stories：001 ShapeData ✅ Implemented / 002 形状池+RNG / 003 get_shapes核心 / 004 颜色权重 / 005 fill_rate加权（依赖链 001→002→003→{004,005}）
+→ ⚠️ 实现期 ADR/GDD 不一致（已在 Story 002/005 标注）：①形状坐标以 GDD R2 为权威（ADR 示例 ID5/6/7 误为3格）②形状大小分桶以 GDD F1 为权威（ADR line172 注释错误）
+
 **🎉 board-state Epic 收官 2026-05-08 — ✅ Stories 001-008 全部 Implemented（8/8）**
 → 下一步建议（Sprint Close-Out 序列）：
   - **/smoke-check sprint** — 验证关键路径端到端（先决条件：GdUnit4 addon 安装）
@@ -20,6 +121,60 @@
   - /create-stories input-handler（17 TR 全 ✅，HIGH engine risk）
   - /architecture-decision Level Config Loading & Lifecycle（ADR-0009，解锁 level-config Epic）
   - /design-system #9 颜色资源生成 → ADR-0010 Resource Generation Formula（解锁 block-placement-elimination 完整 Stories）
+
+## Session Extract — /dev-story 2026-05-29 (shape-library Story 003)
+- Story: production/epics/shape-library/story-003-get-shapes-core.md — get_shapes 核心 + 加权选色 + count 边界 + 副本保护
+- Files: 修改 src/core/shape_library/shape_library.gd（追加 get_shapes/_pick_random_shape/_pick_weighted_color + _get_shape_at_for_test 钩子补强 ADV-01；Story 002 内容无损）+ 新建 tests/unit/shape-library/get_shapes_test.gd（9 测试 + _shape_data_equal/_shape_array_equal helper）
+- 路由：godot-gdscript-specialist；均匀随机选形状（fill_rate 接收不影响分布，Story 005 引入加权）
+- 副本保护双层：_pick_random_shape().duplicate() + 循环新建 Array[Vector2i]
+- AC 覆盖：AC-07(数量3/1/0/5) + AC-09(count<0→[]) + AC-08(副本保护) + AC-02(BLUE占比45-55% seed=0) + AC-13(状态推进+跨实例确定性)
+- push_error 文本捕获 = 项目级 tech debt（headless 无法拦截，沿用 board-state）；AC-09 仅断言返回 []
+- Out of Scope 严守：未实现 set_color_weights(Story004)/fill_rate smoothstep(Story005)
+- Next: /code-review src/core/shape_library/shape_library.gd tests/unit/shape-library/get_shapes_test.gd → /story-done Story 003
+
+## Session Extract — /code-review + /story-done 2026-05-29 (shape-library Story 002)
+- /code-review — CHANGES REQUIRED → 修复后 APPROVED WITH SUGGESTIONS
+  - godot-gdscript-specialist: PASS-WITH-NOTES（10/10 形状坐标与 GDD R2 逐行核对一致；0 BLOCKING）
+  - qa-tester: BLOCKING（BLOCK-01：test 6 第98行恒真死断言 typeof(int(...)) 不验证实现）
+  - 裁定采纳 BLOCKING（死断言比漏测更有害）→ 修复 BLOCK-01（改 typeof(weights.keys())）+ ADV-03（test 8 单值→双值序列比较，消除 2³² 偶发失败）
+- /story-done — COMPLETE WITH NOTES；Status Ready→Implemented；AC 4/4 COVERED
+  - EPIC.md 表格 002→Implemented；sprint-status.yaml 不存在跳过
+  - Tech debt（未单独登记，记入 story notes）：ADV-01 AC-4 PackedVector2Array 类型显式钩子（Story 003 可补 _get_shape_at_for_test）；ADV-02 坐标语义验证留 Story 003/004 集成测试
+- shape-library 进度：2/5 Implemented（001 ShapeData ✅ + 002 形状池 ✅；003-005 Ready）
+- Next recommended: /story-readiness Story 003（get_shapes 核心 + 加权选色 + count 边界 + 副本保护）
+
+## Session Extract — /dev-story 2026-05-29 (shape-library Story 002)
+- Story: production/epics/shape-library/story-002-shape-pool-init.md — ShapeLibrary 形状池初始化 + RNG 接口
+- Files created: src/core/shape_library/shape_library.gd（138 行 class_name ShapeLibrary extends Node + _shape_pool: Array[PackedVector2Array] 10种 + _color_weights 无类型 Dict{1:0.5,2:0.5} + _rng + set_rng_seed + 3 测试钩子 _get_*_for_test）+ tests/unit/shape-library/shape_pool_init_test.gd（134 行 8 GdUnit4 测试）
+- 形状定义严格按 GDD R2 权威表（ID5/6/7 = 4格，专项测试对抗 ADR 笔误）；格数分布 [1,2,2,3,3,4,4,4,4,4]
+- 路由：godot-gdscript-specialist；Node _ready 经 add_child+auto_free 触发
+- Out of Scope 严守：未实现 get_shapes/set_color_weights/颜色抽取/fill_rate（Story 003/004/005）
+- Test written: tests/unit/shape-library/shape_pool_init_test.gd（8 测试，运行待 GdUnit4 兼容 addon）
+- Blockers: None（运行验证项目级 tech debt）
+- Next: /code-review src/core/shape_library/shape_library.gd tests/unit/shape-library/shape_pool_init_test.gd → /story-done Story 002
+
+## Session Extract — /story-done 2026-05-29 (shape-library Story 001)
+- Verdict: COMPLETE WITH NOTES
+- Story: production/epics/shape-library/story-001-shape-data-type.md — ShapeData 数据类型
+- Status updated: Ready → Implemented（用户拍板，与 board-state 8 stories 一致）
+- AC: 4/4 全 COVERED（0% UNTESTED）；Code Review APPROVED WITH SUGGESTIONS（gdscript PASS + qa TESTABLE，0 BLOCKING）
+- Files: src/core/shape_library/shape_data.gd（24 行）+ tests/unit/shape-library/shape_data_test.gd（5 测试）
+- EPIC.md Stories 表格 001 → Implemented；sprint-status.yaml + sprints/ 不存在跳过
+- Tech debt logged: 未新增（GAP-2 typed array 身份断言可单独立项；项目级 GdUnit4 addon 既有 tech debt）
+- shape-library 进度：1/5 Implemented（001 ✅；002-005 Ready）
+- Next recommended: /story-readiness Story 002（形状池初始化）→ /dev-story；或并行推进 candidate-area Story 001（已解锁）
+
+## Session Extract — /create-stories + /dev-story 2026-05-29 (shape-library)
+- /create-stories shape-library — 5 stories 写入 production/epics/shape-library/（全 Logic；覆盖 13/13 AC + 11/11 TR；依赖链 001→002→003→{004,005}）；EPIC.md Stories 表格 + ADR/GDD 不一致标注已更新
+- /story-readiness Story 001 — NEEDS WORK（仅缺 Estimate）→ 补 Estimate 1–2h → READY（12/12）；QL gate 跳过（lean）
+- /dev-story Story 001（ShapeData 数据类型）— ✅ Implemented
+  - Files created: src/core/shape_library/shape_data.gd（24 行 class_name ShapeData 无 extends + cells: Array[Vector2i] + color: CellState.CellColor + _init + doc comment）+ tests/unit/shape-library/shape_data_test.gd（76 行 5 GdUnit4 测试覆盖 AC-1~4 + 空/单格/4格边界）
+  - 新建目录：src/core/shape_library/ + tests/unit/shape-library/
+  - 路由：godot-gdscript-specialist（Foundation + Logic + 纯 .gd）
+  - Deviations: 依赖 cell_state.gd 状态=Implemented（非 Complete，项目惯例=Done 等价，与 board-state 全程一致）
+  - 运行验证待 GdUnit4 addon 兼容版本（项目级既有 tech debt，与 board-state 8 stories 同状态）
+  - **解锁**：candidate-area Story 001（ShapeData class_name 已创建，其 BLOCKED 前提解除）
+- Next: /code-review → /story-done Story 001 → /dev-story Story 002
 
 ## Session Extract — /architecture-review 2026-04-29
 - Verdict: ⚠️ CONCERNS

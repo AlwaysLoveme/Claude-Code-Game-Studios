@@ -160,6 +160,26 @@
 
 ---
 
+## Sound Standards
+
+> 本表定义**交互层声音意图**（何时响、传达什么）。具体混音电平、音频资源规格与
+> 实现归 audio-director / sound-designer 职责，详见各音效 GDD。
+
+| 类别 | 触发交互 | 音效意图 | 时机 | 无障碍 / 备注 |
+|------|---------|---------|------|-------------|
+| UI 轻触 | TAP-ACTION（P05）按钮/菜单/图标 | 短促清脆 click（≤80ms）| 抬起触发操作时 | 与 scale 0.95 按下反馈同步 |
+| 拖拽拾取 | DRAG-TO-PLACE（P01）`touch_drag_start` | 轻柔"吸附"起音 | 在 Slot 按下、形状被拾起时 | — |
+| 放置成功 | P01 合法 `touch_drag_end` | 满足感"落位"音 | BoardState 写入瞬间 | 可叠加触觉反馈（Basic 非强制）|
+| 放置失败 / 取消 | P01 非法松手 / DRAG-CANCEL-EDGE（P03）| 低沉"回弹"否定音 | 形状返回原 Slot 时 | 声音作为非颜色冗余反馈，补强 B2 |
+| 消除 | `elimination_occurred` | 上扬"清除"音；`combo_count` 递增时音高递升 | 消除判定触发 | 详细规格待 P07 ELIMINATION-FEEDBACK（#16）|
+| 配额达成 | 某资源量首达目标 | 金色"达成"提示音 | 与 E1 金色脉冲同帧，单次不重复 | — |
+| 填充率预警 | `fill_rate ≥ 0.85` | 低频"警报"脉冲（是否启用待定）| E4 呼吸动画激活时 | 待 #8 游戏 HUD GDD 确认是否启用音频预警 |
+
+> **规则**：同一交互的视觉与声音反馈须同帧触发（如 TAP-ACTION 缩放与 click 音同步），
+> 避免音画分离的廉价感。多事件并发时声音遵循与动画一致的优先级队列，避免叠加噪音。
+
+---
+
 ## Gaps & Patterns Needed
 
 以下交互场景在现有 GDD 中已提及，但尚未设计对应 GDD/UX spec，届时需补充规范库：
@@ -170,6 +190,7 @@
 | P07 | ELIMINATION-FEEDBACK | #16 消除反馈系统 GDD 设计后 | P1 |
 | P08 | SOFT-FAIL-WARNING | #8 游戏 HUD GDD 设计后 | P1 |
 | P09 | GAME-OVER-TRANSITION | #15 游戏结束屏幕 GDD 设计后 | P1 |
+| P10 | MAP-SCROLL | #14 线性地图导航 GDD / 主菜单地图浏览 | P2 |
 
 ---
 

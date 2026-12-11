@@ -7,7 +7,7 @@ always response in Chinese.
 
 ## Technology Stack
 
-- **Engine**: Godot 4.6
+- **Engine**: Godot 4.7
 - **Language**: GDScript
 - **Version Control**: Git with trunk-based development
 - **Build System**: SCons (engine), Godot Export Templates

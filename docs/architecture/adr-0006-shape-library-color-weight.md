@@ -1,10 +1,20 @@
 # ADR-0006: Shape Library & Color Weight Architecture
 
 ## Status
-Accepted（2026-04-22 — minor in-place revision 2026-04-29 a：Traceability 追加 #7 R3/R4 — minor in-place revision 2026-04-29 b：Decision Key Interfaces 接口签名补 fill_rate 参数 + 形状大小权重 smoothstep 公式归属）
+Accepted（2026-04-22 — minor in-place revision 2026-04-29 a：Traceability 追加 #7 R3/R4 — minor in-place revision 2026-04-29 b：Decision Key Interfaces 接口签名补 fill_rate 参数 + 形状大小权重 smoothstep 公式归属 — **revision 2026-06-21 c：形状大小权重由 fill_rate 单驱动 smoothstep 改为难度调制版 + 新增 set_size_profile 接口**）
 
 ## Date
-2026-04-22（原始）/ 2026-04-29 a（候选区 GDD #7 第 3 次评审 Step 5 同步修订）/ 2026-04-29 b（/architecture-review BLOCKING-1 修复）
+2026-04-22（原始）/ 2026-04-29 a（候选区 GDD #7 第 3 次评审 Step 5 同步修订）/ 2026-04-29 b（/architecture-review BLOCKING-1 修复）/ 2026-06-21 c（playtest 反馈：前期爽感设计修订）
+
+## Revision 2026-06-21 c — 难度调制形状大小权重
+
+playtest 反馈"前期节奏太慢、满盘小块导致死不掉"，将形状大小权重由 **fill_rate 单驱动 smoothstep**（满盘多发小块=反挫败安全网）改为 **level_safety × fill_rate 双驱动 4 类 lerp**：
+
+- 尺寸细化为 4 类（1格ID0 / 2格ID1-2 / 3格ID3-4 / 4格ID5-9），两套权重档 AGGRESSIVE`{4:.78,3:.12,2:.06,1:.04}` / SAFE`{4:.15,3:.20,2:.30,1:.35}`。
+- `ease = level_safety × smoothstep(fill_rate)`；`w[size] = lerp(AGGRESSIVE, SAFE, ease)`。早期关卡 level_safety=0 → 恒 AGGRESSIVE（大块主导、小块稀有、死亡张力真实）；后期关卡 level_safety→1 → 满盘渐入救济（逆转空间）。
+- **新增接口** `set_size_profile(level_safety: float) -> void`（钳制 [0,1] + push_error；默认 0.0）。`get_shapes(count, fill_rate)` 签名不变。
+- 顺带修正旧 Decision 中 line172 分桶注释笔误（以 GDD F1 R4.2 为权威）。
+- 权威设计源：#2 GDD F1（已修订）+ `docs/superpowers/specs/2026-06-21-shape-generation-difficulty-design.md`。实现见 `src/core/shape_library/shape_library.gd`（`_pick_random_shape_weighted` + `set_size_profile`），测试 `tests/unit/shape-library/fill_rate_weighting_test.gd`（AC-A1~A7，9 测试 headless 全绿）。
 
 ## Engine Compatibility
 

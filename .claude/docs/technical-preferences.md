@@ -5,10 +5,10 @@
 
 ## Engine & Language
 
-- **Engine**: Godot 4.6
+- **Engine**: Godot 4.7
 - **Language**: GDScript
 - **Rendering**: Godot Rendering Server（2D — Vulkan/GLES3，移动端适配）
-- **Physics**: Jolt Physics 2D（Godot 4.6 默认）
+- **Physics**: Jolt Physics 2D（Godot 4.6+ 默认）
 
 ## Input & Platform
 
@@ -40,7 +40,7 @@
 
 ## Testing
 
-- **Framework**: GUT（Godot Unit Testing — https://github.com/bitwes/Gut）
+- **Framework**: GdUnit4 v6.1.3（https://github.com/MikeSchulze/gdUnit4）— v6.x 兼容 Godot 4.5+/4.6/4.7；装在 `addons/gdUnit4`（主项目真实目录）。headless 运行加 `--ignoreHeadlessMode`
 - **Minimum Coverage**: 核心系统（资源计算、方块放置逻辑、关卡配额判定）
 - **Required Tests**: Balance formulas, gameplay systems, networking (if applicable)
 
@@ -52,7 +52,7 @@
 ## Allowed Libraries / Addons
 
 <!-- Add approved third-party dependencies here -->
-- GUT（Godot Unit Testing）— 测试框架
+- GdUnit4 v6.1.3 — 测试框架（兼容 Godot 4.5+；v5.x 与 4.5+ 不兼容）
 
 ## Architecture Decisions Log
 
